@@ -17,7 +17,7 @@
 import { useWorkshop } from '../store/useWorkshop'
 
 /** What the workshop's own Escape closes, or null when it leaves the press alone. */
-export type WorkshopEscape = 'confirm' | 'login' | 'menu' | 'panel' | 'view' | 'selection' | null
+export type WorkshopEscape = 'import' | 'confirm' | 'login' | 'menu' | 'panel' | 'view' | 'selection' | null
 
 /**
  * The workshop's step. The palette sheet listens for the key itself, so
@@ -31,11 +31,16 @@ export type WorkshopEscape = 'confirm' | 'login' | 'menu' | 'panel' | 'view' | '
  * a field is left alone (`typing`).
  */
 export function workshopEscape(s: {
+  importing?: boolean; importBusy?: boolean
   sheet: boolean; confirm: boolean; confirmBusy: boolean
   login: boolean; loginBusy: boolean; menu: boolean
   making: boolean; typing: boolean
   panel: boolean; viewOpen: boolean; holding: boolean
 }): WorkshopEscape {
+  // The import's list is a modal over everything (ZipImport): Esc closes it
+  // as its ✕ would, but never once a run has started, so what it did stays
+  // on screen until it is read (ONOSENDAI's useEscape 'modal' there).
+  if (s.importing) return s.importBusy ? null : 'import'
   if (s.sheet) return null
   // A confirmation (RETRACT's) is a modal, closed as its CANCEL would be,
   // and left alone while its answer is going out, as ONOSENDAI's ConfirmModal
