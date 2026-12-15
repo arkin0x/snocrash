@@ -136,7 +136,9 @@ describe('every list of your shards', () => {
     // Any spelling: a selector by any name, with or without parentheses, a filter after it, or getState().
     const readers = sources(join(__dirname, '..')).filter((p) => /useWorkshop[\s\S]{0,80}?\.shards\b/.test(readFileSync(p, 'utf8')) && /<[a-z]/i.test(readFileSync(p, 'utf8')))
       .filter((p) => !/[\\/](scene|ui[\\/]Bench)\b/.test(p) && /\.(map|filter)\(/.test(readFileSync(p, 'utf8')))
-    expect(readers.length).toBeGreaterThanOrEqual(3)
+    expect(readers.length).toBeGreaterThanOrEqual(2)
+    // MENU's list (sheets/MenuSheet.tsx) sorts rather than filters, so the scan above may pass it by: named here.
+    expect(readFileSync(join(__dirname, 'sheets', 'MenuSheet.tsx'), 'utf8')).toContain('<ShardFolders')
     for (const p of readers) expect([p, readFileSync(p, 'utf8').includes('<ShardFolders')]).toEqual([p, true])
   })
 

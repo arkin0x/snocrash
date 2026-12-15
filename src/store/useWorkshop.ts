@@ -603,6 +603,8 @@ export interface WorkshopState {
   insertImport: (model: ShardModel, notice: string, self?: string) => boolean
   pickForFace: (index: number) => void
   clearFacePick: () => void
+  /** FACE's BACK: the last corner picked let go, the rest kept. */
+  unpickLast: () => void
   /** Make faces from the picked corners, in order. */
   fill: () => void
   /** Faces for the selected points at once: a flat set becomes one polygon, a solid set its convex hull. */
@@ -1841,6 +1843,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     },
 
     clearFacePick: () => set({ facePick: [] }),
+    unpickLast: () => set((s) => ({ facePick: s.facePick.slice(0, -1) })),
 
     fill: () => {
       const { facePick } = get()

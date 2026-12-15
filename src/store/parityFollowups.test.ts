@@ -22,7 +22,13 @@ import { fromPayload, hexToRgb, rgbToHex, type ShardModel } from 'sno-core/shard
 import { BUILT_IN, snapHex } from 'sno-core/snoPalette'
 import { DEFAULT_PALETTE, useWorkshop } from './useWorkshop'
 import { useNostr } from './useNostr'
-import WORKSHOP from '../ui/Workshop.tsx?raw'
+import WORKSHOP_SHELL from '../ui/Workshop.tsx?raw'
+import GRID_SHEET from '../ui/sheets/GridSheet.tsx?raw'
+import SHARD_SHEET from '../ui/sheets/ShardSheet.tsx?raw'
+import RAIL from '../ui/shell/Rail.tsx?raw'
+
+/** The workshop's source: its shell, and the sheets and the rail its steppers moved to (2026-12-15). */
+const WORKSHOP = [WORKSHOP_SHELL, GRID_SHEET, SHARD_SHEET, RAIL].join('\n')
 
 const w = () => useWorkshop.getState()
 const ME = 'a'.repeat(64)

@@ -88,7 +88,7 @@ describe('the workshop', () => {
   })
 
   it('the row lights the setting a shard publishes as: OPAQUE for one that never chose', () => {
-    const src = readFileSync(join(__dirname, '..', 'ui', 'Workshop.tsx'), 'utf8')
+    const src = readFileSync(join(__dirname, '..', 'ui', 'sheets', 'ShardSheet.tsx'), 'utf8')
     const at = src.indexOf('CONSTRAIN MOVEMENT IN WALK MODE</span>')
     expect(at).toBeGreaterThan(-1)
     const row = src.slice(at, src.indexOf('</div>', at))

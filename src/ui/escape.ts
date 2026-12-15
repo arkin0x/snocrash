@@ -14,10 +14,11 @@
  * Workshop and PaletteModal listen for the key and do what they say.
  */
 
+import { useEffect, useRef } from 'react'
 import { useWorkshop } from '../store/useWorkshop'
 
 /** What the workshop's own Escape closes, or null when it leaves the press alone. */
-export type WorkshopEscape = 'import' | 'confirm' | 'login' | 'menu' | 'panel' | 'view' | 'selection' | null
+export type WorkshopEscape = 'import' | 'confirm' | 'login' | 'menu' | 'popup' | 'panel' | 'view' | 'selection' | null
 
 /**
  * The workshop's step. The palette sheet listens for the key itself, so
@@ -35,6 +36,7 @@ export function workshopEscape(s: {
   sheet: boolean; confirm: boolean; confirmBusy: boolean
   login: boolean; loginBusy: boolean; menu: boolean
   making: boolean; typing: boolean
+  popup?: boolean
   panel: boolean; viewOpen: boolean; holding: boolean
 }): WorkshopEscape {
   // The import's list is a modal over everything (ZipImport): Esc closes it
@@ -49,6 +51,9 @@ export function workshopEscape(s: {
   if (s.login) return s.loginBusy ? null : 'login'
   if (s.menu) return 'menu'
   if (!s.making || s.typing) return null
+  // A question on the strip or the held bar (the shapes, PASTE's where, a
+  // face's COLOR, a tool's help) goes before the sheet under it.
+  if (s.popup) return 'popup'
   if (s.panel) return 'panel'
   if (s.viewOpen) return 'view'
   if (s.holding) return 'selection'
@@ -85,4 +90,35 @@ export function letGo(): void {
   const w = useWorkshop.getState()
   w.selectVertex(null)
   w.clearFacePick()
+}
+
+/**
+ * The question open on the strip or the held bar, if any: one at a time, the
+ * newest. Esc puts it away first (workshopEscape 'popup'), as ONOSENDAI's
+ * useEscape stack does for them, before the sheet, the view menu and what is
+ * held.
+ */
+let popupClose: (() => void) | null = null
+
+/** Whether a popup is open, for workshopEscape. */
+export function popupOpen(): boolean { return popupClose !== null }
+
+/** Put the open popup away; whether there was one. */
+export function closePopup(): boolean {
+  const close = popupClose
+  if (!close) return false
+  close()
+  return true
+}
+
+/** While `open`, Esc calls `close` before anything else on the bench. */
+export function usePopupEscape(open: boolean, close: () => void): void {
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    if (!open) return
+    const mine = (): void => latest.current()
+    popupClose = mine
+    return () => { if (popupClose === mine) popupClose = null }
+  }, [open])
 }
