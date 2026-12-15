@@ -3052,11 +3052,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   .ws__dockbtn.is-guide,
 .ws__topbtn.is-guide { animation: none; }
 }
-/* The ?'s answer, a question being asked, or tiles open: the hint and the guide step aside. */
-.ws__bottom:has(.ws__hint,
-.ws__tiles,
-.ws__bottom:has(.ws__hint,
-.ws__tiles { display: none; }
 /* A phone: the strip's tool label keeps its icon and ?, the chips their
    picture and name, so every tool's options and MORE fit without scrolling,
    up to a 430px phone. The dock still says which tool is lit. */
@@ -3274,9 +3269,7 @@ button:disabled { opacity: 0.35; cursor: default; }
    bars, so in a panel everything says pan-y. A tap still presses (the
    steppers there are scroll-safe, useRepeatable), and a rail moves only on a
    sideways drag (workshop/railGesture.ts). */
-.workshop :is(.ws__sheet-body,
-.palettes.ws__sheet,
-.ws__viewmenu) * {
+.workshop :is(.ws__sheet-body, .palettes.ws__sheet, .stamplib__scroll, .ws__viewmenu) * {
   touch-action: pan-y;
 }
 .ws__panel-title {
@@ -3468,6 +3461,14 @@ button:disabled { opacity: 0.35; cursor: default; }
   position: fixed;
   inset: 0;
   z-index: 1;
+}
+/* Invisible scrollbars on every HUD scroll container. The areas still scroll by
+   wheel, trackpad and touch; on Windows the classic bar no longer takes width.
+   Plain CSS, since this project does not use Tailwind: scrollbar-width covers
+   Firefox and current Chromium, the WebKit pseudo-element covers the rest. */
+.workshop {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 .ws__slot { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border-radius: 5px; font-family: inherit; cursor: pointer; color: var(--fg); background: rgba(0, 229, 255, 0.05); border: 1px dashed rgba(0, 229, 255, 0.35); }
 .ws__slot.is-full { border-style: solid; }
