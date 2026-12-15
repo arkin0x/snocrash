@@ -35,7 +35,7 @@ export const SURE_ARM_MS = 600
 function status(row: ImportRow, mode: DupMode, dup: Dup, needs: string | undefined, noun: string): { label: string; tone: string; title?: string } {
   if (row.read === 'waiting') return { label: 'WAITING', tone: 'tag--local' }
   if (row.read === 'reading') return { label: 'READING', tone: 'tag--sending' }
-  if (row.read === 'error') return { label: 'ERROR', tone: 'tag--failed', title: row.error ?? undefined }
+  if (row.read === 'error') return { label: 'ERROR', tone: 'tag--danger', title: row.error ?? undefined }
   if (row.run === 'working') return { label: 'WORKING', tone: 'tag--sending' }
   if (row.run === 'done' && row.outcome === 'kept') {
     return row.kept === 'edited'
@@ -43,9 +43,9 @@ function status(row: ImportRow, mode: DupMode, dup: Dup, needs: string | undefin
       : { label: 'KEPT YOURS', tone: 'tag--sending', title: 'Imported before edits were tracked, so yours is kept.' }
   }
   if (row.run === 'done') return { label: row.outcome === 'update' ? 'UPDATED' : row.outcome === 'copy' ? 'COPIED' : row.outcome === 'current' ? 'UP TO DATE' : 'DONE', tone: 'tag--live' }
-  if (row.run === 'failed') return { label: 'FAILED', tone: 'tag--failed', title: row.failure ?? undefined }
+  if (row.run === 'failed') return { label: 'FAILED', tone: 'tag--danger', title: row.failure ?? undefined }
   if (row.run === 'skipped') return { label: 'SKIPPED', tone: 'tag--local', title: row.failure ?? undefined }
-  if (needs && row.run === 'idle' && row.picked) return { label: 'NEEDS', tone: 'tag--failed', title: `Places ${needs}, which is not coming in` }
+  if (needs && row.run === 'idle' && row.picked) return { label: 'NEEDS', tone: 'tag--danger', title: `Places ${needs}, which is not coming in` }
   if (dup) {
     const act = dupAction(dup, mode).act
     const title = dup.in === 'same' ? `One of your objects has this address: ${row.id}`
