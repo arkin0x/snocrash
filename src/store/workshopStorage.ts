@@ -377,7 +377,43 @@ function askToPersist(): void {
 
 function announce(put: string[], del: string[]): void {
   if (!put.length && !del.length) return
+  // During a bulk import, held and told once at its end: every word wakes
+  // every other tab to read again, a thousand times for a thousand shards.
+  if (bulk > 0) {
+    for (const id of del) { held.del.add(id); held.put.delete(id) }
+    for (const id of put) { held.put.add(id); held.del.delete(id) }
+    return
+  }
   try { channel?.postMessage({ put, del }) } catch { /* closed */ }
+}
+
+/** Bulk imports running now (store/useShardImport.ts): while any is, nothing is broadcast until the last ends. */
+let bulk = 0
+/** What committed during a bulk import, told to the other tabs when it ends: the latest word per id. */
+const held = { put: new Set<string>(), del: new Set<string>() }
+
+/**
+ * A bulk import starts: until the returned function is called, what commits
+ * is told to the other tabs once, at the end. Every change still goes
+ * through the one queue, and saveNow() still resolves only once its commit
+ * has completed. Calling the end twice ends it once. ONOSENDAI's also relaxes
+ * the disk sync while PUBLISH is off; this one does not.
+ */
+export function bulkWrites(_opts: { relaxed?: boolean } = {}): () => void {
+  bulk++
+  let ended = false
+  return () => {
+    if (ended) return
+    ended = true
+    bulk--
+    if (bulk === 0 && (held.put.size || held.del.size)) {
+      const put = [...held.put]
+      const del = [...held.del]
+      held.put.clear()
+      held.del.clear()
+      announce(put, del)
+    }
+  }
 }
 
 /** Another tab marked the move: a tab still on localStorage stops writing it, at once. */

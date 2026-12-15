@@ -22,6 +22,7 @@ import { nip19, type Event } from 'nostr-tools'
 import { CONNECT_DEADLINE_MS, READ_DEADLINE_MS, authAll, authForRead, connectRelay, pool, queryAny, setAuthSigner, subscribeOne } from '../lib/pool'
 import { SNO_KIND, createFeed, creditAuthor, objectAddress as coordinate, creditOf, creditTags, objectFromEvent, readCredit, type Credit, type Feed, type FeedListing, type FeedObject } from 'sno-core/feed'
 import { relaySet } from './useRelays'
+import { publishMany } from '../lib/relay'
 import {
   CANCELLED, GIVEN_UP, HANDSHAKE_LATE, OTHER_KEY, deferredReconnect, forgetSignerPref, loadSignerPref, loginCredentialKind,
   nip07Signer, nip46Signer, prefOf, randomSigner, saveSignerPref, signWithin, signerFromNcryptsec, signerFromNsec,
@@ -48,6 +49,15 @@ export { SNO_KIND } from 'sno-core/feed'
  * object that names one renders the same forever.
  */
 export const PALETTE_KIND = 3367
+
+/**
+ * How one send went (send). `message` is the sentence PUBLISH says; `detail`
+ * the short reason, a relay's own words when one refused (NIP-01 OK prefixes
+ * such as `rate-limited:`), for a row in a list.
+ */
+export type SendOutcome =
+  | { ok: true; took: number; of: number; message: string }
+  | { ok: false; message: string; detail: string }
 
 /** A palette read back off a relay, with everything needed to keep using it. */
 export interface FetchedPalette {
@@ -141,6 +151,14 @@ interface NostrState {
   exportKey: (password: string, again: string) => string
   npub: () => string | null
   publish: (shard: ShardModel) => Promise<boolean>
+  /**
+   * PUBLISH's work without its notice or its one-at-a-time lock: sign, send,
+   * write the ledger. Bulk import (store/useShardImport.ts) sends each shard
+   * through here, one after another, and reads the outcome per shard.
+   * `refresh` reads the feed again after a success, as PUBLISH does; a run
+   * does that once at its end instead.
+   */
+  send: (shard: ShardModel, refresh?: boolean) => Promise<SendOutcome>
   /** Whether a retraction is in flight (RETRACT). */
   retracting: boolean
   /**
@@ -700,6 +718,32 @@ export const useNostr = create<NostrState>((set, get) => ({
     } finally {
       if (publishAbort === abort) publishAbort = null
       set({ sending: false })
+    }
+  },
+
+  send: async (shard, refresh = false) => {
+    const relays = relaySet()
+    if (!signer) return { ok: false, message: 'Pick a key first.', detail: 'Log in first' }
+    if (shard.vertices.length === 0 && !shard.parts?.length) return { ok: false, message: 'An empty object has nothing to publish.', detail: 'Empty' }
+    const template = objectTemplate(shard, nextAt(shard.id, Math.max(get().published[shard.id]?.at ?? 0, retractedAt(shard.id))), signer.pubkey)
+    // Its own: the PUBLISHING chip's cancel is PUBLISH's, and the import has STOP.
+    const abort = new AbortController()
+    try {
+      const signed = await signForPublish(template, abort.signal, () => get().pubkey)
+      await untilCancelled(authAll(relays), abort.signal)
+      readyToSend(signed, abort.signal, () => get().pubkey)
+      const res = await publishMany(relays, signed)
+      if (!res.ok) return { ok: false, message: 'No relay took it.', detail: res.reason }
+      // As PUBLISH writes it down: the only record that this object went out, and what it looked like.
+      const ledger = noteSent(get().published, shard.id, fingerprint(template.content), signed.pubkey, signed.created_at, signed.id)
+      saveLedger(ledger)
+      set({ published: ledger })
+      forgetRef(['a', `${SNO_KIND}:${signed.pubkey}:${shard.id}`])
+      if (refresh) void get().loadFeed()
+      return { ok: true, took: res.accepted.length, of: relays.length, message: `"${shard.name}" is published to ${res.accepted.length} of ${relays.length} relays.` }
+    } catch (err) {
+      const message = publishFailed(err, get().signedIn)
+      return { ok: false, message, detail: message }
     }
   },
 

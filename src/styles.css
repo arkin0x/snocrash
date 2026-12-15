@@ -3007,3 +3007,218 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ws__anim-note { color: var(--warn); }
 .ws__anim .workshop__btn svg { vertical-align: -2px; }
 @media (max-width: 360px) { .ws__anim-point { flex-wrap: wrap; } }
+
+/* ---------- Bulk import: a zip or a .json SNO object, its review list (ui/ZipImport.tsx; ONOSENDAI styles.css) ---------- */
+.zipimport .tag { font-size: 10px; }
+
+.modal__card.zipimport {
+  width: min(560px, 100%);
+  max-height: min(86vh, 760px);
+  max-height: min(86dvh, 760px);
+  gap: 8px;
+  padding: 16px 14px 14px;
+}
+/* In a card of capped height only the list gives way; the rest keep their size. */
+.modal__card.zipimport > * { flex-shrink: 0; }
+.modal__card.zipimport > .zipimport__list { flex-shrink: 1; }
+.zipimport__one { grid-template-columns: 1fr; }
+.zipimport__title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zipimport__line {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.zipimport__line.is-bad { color: var(--danger); }
+.zipimport__bar {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(0, 229, 255, 0.12);
+  overflow: hidden;
+}
+.zipimport__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.zipimport__bar.is-working { position: relative; }
+.zipimport__bar.is-working::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: zipimport-sheen 1.1s linear infinite;
+}
+@keyframes zipimport-sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zipimport__bar.is-working::after { animation-duration: 3s; }
+}
+.zipimport__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.zipimport__controls .ui-field { margin: 0; }
+.zipimport__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.zipimport__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.07);
+}
+.zipimport__row:last-child { border-bottom: 0; }
+.zipimport__row.is-off .zipimport__text { opacity: 0.45; }
+.zipimport__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.zipimport__name {
+  font-size: 12px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zipimport__meta {
+  font-size: 10px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zipimport__take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  /* COPY and OVERWRITE far enough apart for a thumb. */
+  gap: 6px 24px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.zipimport__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.zipimport__bulk .zipimport__danger,
+.zipimport__take .zipimport__danger { color: var(--danger); }
+.zipimport__error {
+  font-size: 10px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.zipimport__skipped {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.zipimport__skipped ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.zipimport__skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  color: var(--fg);
+}
+.zipimport__skipped li > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zipimport .explain { margin: 0; }
+
+/* The checkbox (ui/Checkbox.tsx): a square with the accent check, the same glow when on. A native input under it takes the tap. */
+.ui-checkbox {
+  position: relative;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: rgba(6, 14, 22, 0.9);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  color: var(--bg);
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.ui-checkbox__input {
+  position: absolute;
+  inset: -4px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ui-checkbox.is-checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+}
+.ui-checkbox__mark { pointer-events: none; }
+.ui-checkbox:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-checkbox:has(.ui-checkbox__input:focus:not(:focus-visible)) { outline: none; }
+.ui-checkbox.is-disabled { opacity: 0.4; }
+.ui-checkbox.is-disabled .ui-checkbox__input { cursor: default; }
+
+/* The one ✕ every modal closes with (ui/ModalClose.tsx; owner, 2026-11-15:
+   "i want the modals to have consistent close buttons"): the Shard Feed's
+   and the avatar card's, a 26px square with a thin border, at the right end
+   of the title's line. Its fingertip is 44px, an invisible margin around it,
+   so a phone hits it without the box growing. */
+.modal-close {
+  position: relative;
+  flex: none;
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid rgba(200, 245, 255, 0.2);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.modal-close::before { content: ''; position: absolute; inset: -9px; }
+.modal-close:hover, .modal-close:focus-visible { color: var(--fg); border-color: rgba(200, 245, 255, 0.45); }
+.modal-close:disabled { opacity: 0.35; cursor: default; }
+.zipimport > .modal__head { margin: 0; }
+.zipimport > .modal__head > .modal__title { margin: 0; min-width: 0; flex: 1 1 auto; }

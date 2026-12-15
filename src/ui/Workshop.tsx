@@ -33,11 +33,14 @@ import { AnimEditor } from './AnimEditor'
 import { GlowRows } from './GlowRows'
 import { FacingRow } from './FacingRow'
 import { stepDivision } from './divisions'
-import { IMPORT_ACCEPT, IMPORT_FORMATS_LABEL } from 'sno-core/importFile'
+import { IMPORT_FORMATS_LABEL } from 'sno-core/importFile'
 import { readCredit } from 'sno-core/feed'
 import { importFitFor } from 'sno-core/meshToShard'
 import { BUILT_IN } from 'sno-core/snoPalette'
 import { importFiles } from '../lib/meshImport'
+import { IMPORT_PICKER_ACCEPT } from '../lib/shardZip'
+import { routeImport, useShardImport } from '../store/useShardImport'
+import { ZipImport } from './ZipImport'
 import { formatCellSize } from 'sno-core/scale'
 import { FACED, FACING_LABEL, FLOOR, MAX_SIZE, MIN_SIZE, STAMPS, STAMP_HELP, type StampKind } from 'sno-core/stamps'
 import { useWorkshop, type Tool } from '../store/useWorkshop'
@@ -663,13 +666,16 @@ export function Workshop(): JSX.Element | null {
   // workshop itself.
   const escape = useRef<(typing: boolean) => void>(() => {})
   escape.current = (typing) => {
+    const imp = useShardImport.getState()
     const step = workshopEscape({
+      importing: imp.open, importBusy: imp.phase === 'running' || imp.ran,
       sheet: pickerOpen, confirm: asking, confirmBusy: retracting,
       login: loginOpen, loginBusy: useNostr.getState().loggingIn, menu: menuOpen,
       making: view === 'make', typing,
       panel: panel !== null, viewOpen, holding: holding(),
     })
-    if (step === 'confirm') setRetractAsk(null)
+    if (step === 'import') imp.close()
+    else if (step === 'confirm') setRetractAsk(null)
     else if (step === 'login') setLoginOpen(false)
     else if (step === 'menu') setMenuOpen(false)
     else if (step === 'panel') setPanel(null)
@@ -687,7 +693,13 @@ export function Workshop(): JSX.Element | null {
 
   if (!open) return null
   const w = useWorkshop.getState
-  const say = (notice: string): void => useWorkshop.setState({ notice })
+  const say = (notice: string): void => {
+    // The toast shows when the notice changes: the same words a second time
+    // (a second try at the same file) are cleared first, so they show again.
+    if (useWorkshop.getState().notice !== notice) { useWorkshop.setState({ notice }); return }
+    useWorkshop.setState({ notice: null })
+    window.setTimeout(() => useWorkshop.setState({ notice }), 0)
+  }
   const toggle = (p: Panel): void => setPanel((cur) => (cur === p ? null : p))
 
   const selectedPoints = shard ? new Set(selection.map((i) => { const v = shard.vertices[i]; return v ? ticksOf(v).join(',') : '' })).size : 0
@@ -747,14 +759,25 @@ export function Workshop(): JSX.Element | null {
    */
   const importFromFiles = async (list: FileList | File[] | null): Promise<void> => {
     const files = list ? Array.from(list) : []
-    // Sized and colored for the shard it lands in (target), not the copy on
-    // view: your own object can differ from what the relay returned.
-    const s = w().target()
-    if (!files.length || importing || !s) return
+    // Nothing picked: the picker was closed, and there is nothing to say.
+    if (!files.length) return
+    // While the import's list is open, a drop on it (React carries a portal's events here) changes nothing.
+    if (useShardImport.getState().open) return
+    if (importing) { say('Still reading the last import. Try again in a moment.'); return }
     if (view !== 'make') setView('make')
+    // READING from the moment the files are sniffed, so a second pick or drop meanwhile is not a second import.
     setImporting(true)
-    say(`Reading ${files.find((f) => !/\.(mtl|bin)$/i.test(f.name))?.name ?? files[0].name}…`)
     try {
+      const route = await routeImport(files)
+      // A zip, or an SNO object (a .json or .sno.json), is bulk import: every shard file a new object of yours (ZipImport).
+      if (route.to === 'none') { say(route.error); return }
+      if (route.to === 'zip') { void useShardImport.getState().openZip(route.file); return }
+      if (route.to === 'shards') { void useShardImport.getState().openFiles(route.files); return }
+      // Sized and colored for the shard it lands in (target), not the copy on
+      // view: your own object can differ from what the relay returned.
+      const s = w().target()
+      if (!s) { say('Open an object first, then import into it.'); return }
+      say(`Reading ${files.find((f) => !/\.(mtl|bin)$/i.test(f.name))?.name ?? files[0].name}…`)
       const res = await importFiles(files, { fit: importFitFor(s.extent), unit: s.unit, palette: s.palette ?? BUILT_IN, color: w().color })
       if (!res.ok) { say(res.error); return }
       w().insertImport(res.shard, `${res.report.summary}.`)
@@ -786,8 +809,10 @@ export function Workshop(): JSX.Element | null {
           : <Bench />}
       </div>
       {/* IMPORT's picker, kept mounted so a panel closing cannot drop its answer. */}
-      <input ref={fileInput} type="file" accept={IMPORT_ACCEPT} multiple hidden aria-hidden tabIndex={-1} onChange={(e) => { const list = e.currentTarget.files; void importFromFiles(list ? Array.from(list) : null); e.currentTarget.value = '' }} />
+      <input ref={fileInput} type="file" accept={IMPORT_PICKER_ACCEPT} multiple hidden aria-hidden tabIndex={-1} onChange={(e) => { const list = e.currentTarget.files; void importFromFiles(list ? Array.from(list) : null); e.currentTarget.value = '' }} />
       {dropping && <div className="workshop__drop" aria-hidden>DROP TO IMPORT</div>}
+      {/* A zip of objects, or a .json SNO object, picked or dropped: the list to review, then each one a new object of yours. */}
+      <ZipImport />
       {making && <Intro />}
       <Toast />
       <StorageWarning />
@@ -960,7 +985,7 @@ export function Workshop(): JSX.Element | null {
           <div className="workshop__list-row">
             <button className="workshop__new" onClick={() => w().create()}>+ NEW OBJECT</button>
             <button className="workshop__btn" onClick={() => void paste()} title="An object copied from here or anywhere">PASTE</button>
-            <button className="workshop__btn" disabled={importing} onClick={() => fileInput.current?.click()} title={`A 3D file, fitted to the grid and put down here: ${IMPORT_FORMATS_LABEL}. Or drop one on the workshop.`}>{importing ? 'READING' : 'IMPORT'}</button>
+            <button className="workshop__btn" disabled={importing} onClick={() => fileInput.current?.click()} title={`A 3D file, fitted to the grid and put down here: ${IMPORT_FORMATS_LABEL}. Or a .json SNO object, or a .zip of objects, each a new object. Or drop one on the workshop.`}>{importing ? 'READING' : 'IMPORT'}</button>
           </div>
           {pasteOpen && (
             <div className="workshop__paste">
