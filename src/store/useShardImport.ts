@@ -625,7 +625,7 @@ export const useShardImport = create<ShardImportState>((set, get) => {
       }
       return 'ok'
     }
-    // Broadcasts held either way; relaxed durability only when no save gates a publish.
+    // Broadcasts held for the run, announced once at its end (workshopStorage bulkWrites).
     const endBulk = bulkWrites({ relaxed: !publish })
     let sliceFrom = performance.now()
     try {

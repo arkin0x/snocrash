@@ -13,6 +13,7 @@ import type { Event, Filter } from 'nostr-tools'
 import { readEach, type FeedEvent } from 'sno-core/feed'
 import { CONNECT_DEADLINE_MS, READ_DEADLINE_MS, authForRead, connectRelay, pool, subscribeOne } from './pool'
 import { relaySet } from '../store/useRelays'
+import { isRateLimited } from './rateLimit'
 
 /** How one relay answered a question: with its events, or why it did not. */
 export interface RelayAnswer {
@@ -54,12 +55,21 @@ function reasonOf(r: PromiseSettledResult<string>): string {
   return e instanceof Error ? e.message : typeof e === 'string' ? e : 'no answer'
 }
 
-/** Send to every relay at once; ok when any took it, else the first reason a relay gave. */
+/**
+ * The reason a send that no relay took failed: a rate limit when any relay
+ * gave one, as ONOSENDAI's publishMany picks it, so the import waits it out
+ * rather than marking the row FAILED over another relay's dropped socket;
+ * else the first reason any relay gave.
+ */
+export function failureReason(reasons: string[]): string {
+  return reasons.find((r) => r && isRateLimited(r)) ?? reasons.find(Boolean) ?? 'no relay accepted it'
+}
+
+/** Send to every relay at once; ok when any took it, else why none did (failureReason). */
 export async function publishMany(relays: string[], event: Event): Promise<PublishResult> {
   if (relays.length === 0) return { ok: false, reason: 'no relays configured' }
   const results = await Promise.allSettled(pool.publish(relays, event))
   const accepted = relays.filter((_, i) => results[i]?.status === 'fulfilled')
   if (accepted.length > 0) return { ok: true, accepted }
-  const reason = results.map(reasonOf).find(Boolean)
-  return { ok: false, reason: reason || 'no relay accepted it' }
+  return { ok: false, reason: failureReason(results.map(reasonOf)) }
 }
