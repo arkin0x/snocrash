@@ -14,7 +14,7 @@ import { useWorkshop } from '../../store/useWorkshop'
 import { Explanation } from '../Explanation'
 import { ShardFolders, modelName, modelRef } from '../ShardFolders'
 
-/** The words the workshop's toast shows, the same words twice shown twice (Workshop say). */
+/** Show words in the workshop's toast (Workshop say). */
 type Say = (notice: string) => void
 
 /**

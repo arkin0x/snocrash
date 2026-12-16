@@ -8,7 +8,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useWorkshop } from '../store/useWorkshop'
-import { workshopEscape } from './escape'
+import { closeAllPopups, closePopup, popupOpen, pushPopup, workshopEscape } from './escape'
 import { DOCK, Dock, toolForKey } from './shell/Dock'
 import { heldCount } from './shell/HeldBar'
 import { Strip } from './shell/Strip'
@@ -17,6 +17,11 @@ import WORKSHOP from './Workshop.tsx?raw'
 import STRIP from './shell/Strip.tsx?raw'
 import HELD from './shell/HeldBar.tsx?raw'
 import MORE from './sheets/MoreSheet.tsx?raw'
+import { readFileSync } from 'node:fs'
+
+// Vite hands CSS to tests empty, ?raw or not, so the sheet is read from disk.
+const STYLES = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+const SOURCES = import.meta.glob(['./shell/*.tsx', './sheets/*.tsx', './OrbitSphere.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 const none = { sheet: false, confirm: false, confirmBusy: false, login: false, loginBusy: false, menu: false, making: true, typing: false, panel: false, viewOpen: false, holding: false }
 
@@ -90,5 +95,89 @@ describe('Esc', () => {
     // The app's menu and the key's modal come first; a field being typed in keeps the key.
     expect(workshopEscape({ ...none, popup: true, menu: true })).toBe('menu')
     expect(workshopEscape({ ...none, popup: true, typing: true })).toBeNull()
+  })
+})
+
+describe('the popup stack', () => {
+  it('closes the newest first, and the older still answers Esc after it', () => {
+    const closed: string[] = []
+    const offs: Array<() => void> = []
+    const open = (name: string): void => { const off = pushPopup(() => { closed.push(name); off() }); offs.push(off) }
+    open('help')
+    open('tiles')
+    expect(closePopup()).toBe(true)
+    expect(closed).toEqual(['tiles'])
+    expect(popupOpen()).toBe(true)
+    expect(closePopup()).toBe(true)
+    expect(closed).toEqual(['tiles', 'help'])
+    expect(popupOpen()).toBe(false)
+    expect(closePopup()).toBe(false)
+    for (const off of offs) off()
+  })
+
+  it('closes every one when a sheet opens over them', () => {
+    const closed: string[] = []
+    for (const name of ['help', 'tiles', 'paste']) { const off = pushPopup(() => { closed.push(name); off() }) }
+    closeAllPopups()
+    expect(closed).toEqual(['paste', 'tiles', 'help'])
+    expect(popupOpen()).toBe(false)
+  })
+
+  it('a sheet, the palette: both put the questions away before they open', () => {
+    expect(WORKSHOP).toMatch(/const toggle = \(s: SheetKind\): void => \{ closeAllPopups\(\);/)
+    expect(WORKSHOP).toMatch(/const tapColor = [^\n]*closeAllPopups\(\); setSheet\(null\); setPickerOpen\(true\)/)
+  })
+})
+
+describe('rules from the review of #62', () => {
+  it('the feed\'s top bar is only as wide as its key', () => {
+    expect(STYLES).toMatch(/\.ws__topbar\.ws__topbar--feed \{ right: auto; \}/)
+  })
+  it('ALL is under SELECT only, REMOVE under SELECT and FACE (arkinox, 2026-10-10)', () => {
+    expect(MORE).toMatch(/\{tool === 'select' && <Key icon=\{Waypoints\} label="ALL"/)
+    expect(MORE).toMatch(/\(tool === 'select' \|\| tool === 'face'\) &&/)
+  })
+  it('DELETE greys in FACE while only points are held', () => {
+    expect(HELD).toMatch(/const noDelete = tool === 'face' && !faceHeld/)
+    expect(HELD).toMatch(/ws__heldbtn--danger" disabled=\{noDelete\}/)
+  })
+})
+
+/** The body of every top-level component, by brace matching from its declaration. */
+function components(src: string): Array<{ name: string; body: string }> {
+  const out: Array<{ name: string; body: string }> = []
+  const re = /^(?:export )?function ([A-Z]\w*)\(/gm
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    let i = src.indexOf(') {\n', m.index)
+    // Props written over several lines: the body opens at the first "{" that ends a line at column 0's level.
+    const open = src.indexOf('{\n', i)
+    let depth = 0
+    let j = open
+    for (; j < src.length; j++) {
+      if (src[j] === '{') depth++
+      else if (src[j] === '}' && --depth === 0) break
+    }
+    out.push({ name: m[1], body: src.slice(open, j) })
+    i = j
+  }
+  return out
+}
+
+describe('hooks', () => {
+  it('no hook comes after an early return in any shell or sheet component (React #310; no ESLint here)', () => {
+    const files = Object.entries(SOURCES)
+    expect(files.length).toBeGreaterThan(10)
+    let checked = 0
+    for (const [file, raw] of files) {
+      const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+      for (const { name, body } of components(src)) {
+        const early = body.search(/^ {2}if \([^\n]*\) return\b/m)
+        if (early < 0) continue
+        checked++
+        const after = body.slice(early)
+        expect(after.match(/\buse[A-Z]\w*\(/)?.[0] ?? null, `${file} ${name}`).toBeNull()
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(4)
   })
 })

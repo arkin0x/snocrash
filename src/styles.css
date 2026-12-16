@@ -423,19 +423,11 @@ button:disabled { opacity: 0.35; cursor: default; }
   color: var(--dim);
   min-width: 54px;
 }
-.workshop__label--gap {
-  margin-left: 10px;
-}
 .workshop__value {
   font-size: 11px;
   min-width: 22px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-.workshop__help {
-  flex: 1 1 200px;
-  font-size: 9px;
-  color: var(--dim);
 }
 .workshop__btn--x { color: #ff4444; }
 /* POINT SIZE, GLOW, RADIUS and GLOW STRENGTH (ui/GlowRows.tsx): always here,
@@ -505,23 +497,6 @@ button:disabled { opacity: 0.35; cursor: default; }
 /* The picker: a dashed swatch with a pipette on it, so it reads as "any
  * color" beside the fixed ones. */
 /* The mixer's handle: a dashed pipette, solid while the mixer is up. */
-.workshop__color {
-  width: 38px;
-  height: 30px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  border: 1px dashed rgba(255, 255, 255, 0.6);
-  border-radius: 5px;
-  background: transparent;
-  cursor: pointer;
-}
-.workshop__color.is-on {
-  border-style: solid;
-  background: rgba(0, 229, 255, 0.15);
-}
 .workshop__swatches {
   display: flex;
   flex-wrap: wrap;
@@ -575,11 +550,6 @@ button:disabled { opacity: 0.35; cursor: default; }
 }
 .workshop__gap {
   flex: 1 0 4px;
-}
-.workshop__shapes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
 }
 /* OBJECT's slot: the object the stamp places, or an empty one to fill from
    the feed. The whole slot is the button. */
@@ -703,132 +673,9 @@ button:disabled { opacity: 0.35; cursor: default; }
 .workshop__intro-ok {
   color: var(--accent);
 }
-/* ---------- Workshop overlays: chips, panels, corner pad, color bar ----------
- *
- * The bench fills the screen; everything else floats on it the way the
- * instruments float on the world. Top left, the chip row and the history;
- * top right, PUBLISH, with the compass (VIEW) or the selected point's place
- * under it; bottom left, the rows and the CONTROLS pad; bottom right, the
- * orbit ball and the COLOR bar. One panel at a time opens under the chip row. */
-/* The grid floor's LEVEL under the chip row (Workshop LevelStack, ported from
-   ONOSENDAI; arkinox 2026-10-10): up, the level, down, one narrow column so it
-   covers as little of the bench as a chip does. */
-/* Room on the right for PUBLISH, which shares the top edge. */
-/* .chip.ws__icon, not .ws__icon: .chip sets `padding: 9px 12px` and comes
-   later in the sheet at equal specificity, so it won, and a 34px box with 12px
-   of side padding left the icon about 10px of room. The button looked the
-   right size and its mark was half of one (arkinox, 2026-09-15).
-
-   38px square with a 16px mark, which is the touchpad key, so every round icon
-   button in the app is one size. */
-.chip.ws__icon {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-}
-.chip.ws__icon svg { flex: none; }
 .ws__icon:disabled {
   opacity: 0.3;
   cursor: default;
-}
-/* Rules written for the old toolbar rows gave these a flex basis; in a column panel that becomes height. */
-.ws__panel-title {
-  font-size: 8px;
-  letter-spacing: 0.16em;
-  color: var(--dim);
-  margin-top: 4px;
-}
-.ws__stats {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  color: var(--dim);
-}
-/* Unsaved changes: below the toast, and it stays until saving works again. */
-/* Bottom left: TOOLS, its panel above the chip. */
-/* TOOLS with a tool in hand: the chip and, joined to its right, the X that
- * puts the tool down. */
-/* Two classes, to outrank .chip's own radius, which comes later in the sheet. */
-/* Top right, under PUBLISH: the compass in VIEW, with the view pad under it. */
-/* COLOR folded: a swatch of the current colour, the picker's dashed edge. */
-/* The main pad's nine cells, for the selection: CONNECT and DELETE take the
- * corners the scale keys have out there. The container lets taps through to
- * the bench underneath. */
-.benchpad {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 48px);
-  grid-template-rows: repeat(3, 48px);
-  gap: 4px;
-  pointer-events: none;
-  grid-template-areas:
-    "away    up   toward"
-    "left    hub  right"
-    "connect down delete";
-}
-.benchpad > * { pointer-events: auto; }
-/* The orbit ball (ONOSENDAI, 2026-10-10): a drag on it turns the view about
-   the shard and keeps turning after the finger leaves it (pointer capture); a
-   tap sends the view home. Drawn as a lit globe with a meridian and an
-   equator, so it reads as something that turns. Docked at the bottom right
-   beside the color column (right 14px, 38px wide, then a 6px gap), out of
-   every column, so no row has to clear it (arkinox: "right aligned"). */
-/* A narrow phone: the ball gives up a little so the color column in the other
-   corner keeps its room. */
-/* The clipboard row: first in the bottom-left column, so the pad, TURN and
-   the color column in the other corner never stand on it. The FACE tool's
-   row wears the same keys (ported from ONOSENDAI, 2026-09-27). */
-.benchclip {
-  position: relative;
-  display: flex;
-  gap: 4px;
-}
-.benchclip .touchpad__key { width: 48px; height: 48px; flex-direction: column; gap: 2px; font-size: 17px; }
-.benchclip .touchpad__sub { font-size: 8px; }
-.benchclip .touchpad__key--danger { color: var(--danger); }
-/* A mode key lit while its mode is on (INVERT, arkinox, 2026-10-10), in the
-   same lit treatment as a tool chip, so "on" reads the same everywhere. */
-.benchclip .touchpad__key.is-on {
-  color: #05070d;
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 700;
-}
-.benchclip .touchpad__key.is-on .touchpad__sub { opacity: 1; }
-/* SUBDIVIDE is the row's one long word: the pad's JOINED and DELETE size, tighter, so it fits a 48px key. */
-.benchclip .touchpad__key--long .touchpad__sub { font-size: 7px; letter-spacing: 0.04em; }
-/* A key that asks before it acts (PASTE where, FLIP how much) carries a dot
-   in its top right corner, so it reads as two steps before it is pressed.
-   The dot lights while its question is open (arkinox, 2026-09-27). */
-.touchpad__key--two { position: relative; }
-.touchpad__key--two::after {
-  content: '';
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fff;
-}
-.touchpad__key--two[aria-expanded='true']::after { background: var(--accent); }
-/* Where to put the held points. It opens above the clipboard row, and
-   anything outside it is a tap that pastes nothing. */
-.benchpaste {
-  position: absolute;
-  left: 0;
-  bottom: 52px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: rgba(6, 14, 22, 0.96);
 }
 /* The line under an offload estimate that says how much of the work HOSAKA
    already had. Green, because it is money and time you are not spending. */
@@ -836,50 +683,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   display: inline-block;
   margin-top: 6px;
   color: #52e39f;
-}
-.benchpaste__away {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-}
-.benchpad .touchpad__key--connect { grid-area: connect; color: var(--accent); }
-.benchpad .touchpad__key--delete { grid-area: delete; color: var(--danger); }
-.benchpad .touchpad__key--connect .touchpad__sub,
-.benchpad .touchpad__key--delete .touchpad__sub { font-size: 7px; }
-/* Glyph over word in every cell: the cells are big enough here for both. */
-.benchpad .touchpad__key,
-.benchturn .touchpad__key {
-  flex-direction: column;
-  gap: 2px;
-  font-size: 17px;
-}
-.benchpad .touchpad__sub,
-.benchturn .touchpad__sub { font-size: 8px; }
-.benchclip .workshop__btn {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 5px 4px;
-}
-/* Every row in the bottom-left column shares one left and one right edge. */
-.benchclip { align-self: stretch; }
-/* The weld row (ONOSENDAI, arkinox 2026-10-12): the stack count as a readout
-   cell the height of a key, then WELD, at the top of the bottom-left column.
-   The readout lets taps through to nothing; only the key acts. */
-.benchweld { align-items: stretch; }
-.benchweld__count {
-  display: flex;
-  align-items: center;
-  height: 48px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border-radius: 9px;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  color: var(--dim, #7fa3b3);
-  background: rgba(6, 14, 22, 0.85);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
 }
 /* COLOR open: a column rising from the corner, two swatches wide, so it never
  * runs along the bottom into TOOLS. */
@@ -963,7 +766,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   box-shadow: 0 0 0 1px #fff;
 }
 @media (max-width: 600px) {
-  .workshop__help { display: none; }
   .workshop__label { min-width: 0; }
   /* Portrait: the header buttons overran the right edge and CLOSE fell off the
    * screen. The name takes its own top row, and SHARDS, the modes, DEPLOY and
@@ -991,59 +793,6 @@ button:disabled { opacity: 0.35; cursor: default; }
    key, where a thumb reaching for the pad's edge kept landing on it. It sits
    above NEAR now, in its own row at the top right corner: out of the path to
    every other key, and clear of the chat that lives to the pad's left. */
-/* Colour deliberately absent. A purple treatment lived here and never once
-   reached the screen: `.touchpad__key` below sets colour, background and
-   border at the same specificity and later in the file, so it won every time.
-   The key has always rendered as a plain key, and the rule was left claiming
-   otherwise, which is how the EARTH key came to be styled to match something
-   that did not exist (arkinox, 2026-09-14). */
-.touchpad__key--cube { grid-area: cube; }
-.touchpad__key {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--fg, #c8f5ff);
-  background: rgba(6, 14, 22, 0.72);
-  border: 1px solid var(--border, #1d3547);
-  border-radius: 9px;
-  backdrop-filter: blur(6px);
-  cursor: pointer;
-  touch-action: none;
-  padding: 0;
-}
-.touchpad__key:active {
-  background: rgba(0, 229, 255, 0.3);
-  border-color: var(--accent, #00e5ff);
-}
-.touchpad__key--up { grid-area: up; }
-.touchpad__key--down { grid-area: down; }
-.touchpad__key--left { grid-area: left; }
-.touchpad__key--right { grid-area: right; }
-/* The out axis has no analogue on a flat pad, so it takes the top corners.
- * Glyph over word, because at this size the ring-and-cross and the ring-and-dot
- * are nearly the same shape. */
-.touchpad__key--away,
-.touchpad__key--toward {
-  grid-area: away;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--accent, #00e5ff);
-}
-.touchpad__key--toward { grid-area: toward; }
-/* Scale changes the UNIT, not the camera. Bottom corners, away from the
- * directions, and harmless to hit by mistake since it costs nothing. Left is
- * out and right is in, so the pad reads the way Q and E sit on a keyboard. */
-.touchpad__key--zoomout,
-.touchpad__key--zoomin {
-  grid-area: zoomout;
-  font-size: 17px;
-  color: var(--dim, #7fa6bd);
-}
-.touchpad__key--zoomin { grid-area: zoomin; }
 /* ---------- Zoom-out hint ----------
  *
  * The scene's covering box is clipped: the true region extends past the
@@ -1051,15 +800,6 @@ button:disabled { opacity: 0.35; cursor: default; }
  * the remedy (coarser scale IS zoom out), so it echoes the message in the same
  * accent blue as the walls, at low alpha and a slow ease. A hint about where
  * relief lives, not an alarm about a fault. */
-/* Stood down off your own head. Hidden rather than removed or disabled: the
- * cell has to keep its place so the scale keys do not move, and a greyed key
- * would promise something the viewing modes cannot deliver. */
-.touchpad__key.is-standdown {
-  visibility: hidden;
-}
-.touchpad__key.is-zoomhint {
-  animation: zoomhint-pulse 2s ease-in-out infinite;
-}
 /* ---------- Chips ----------
  *
  * The floating buttons that sit on the scene: CONTROLS, which brings the pad
@@ -1104,19 +844,12 @@ button:disabled { opacity: 0.35; cursor: default; }
  * onContextMenu that prevents default, since neither property stops the event a
  * right-click raises on the same element.
  */
-.touchpad__key,
-.touchpad__sub,
-.touchpad__hub,
 .touchops__commit,
 .touchops__cancel,
 .touchmode__opt,
 .touchhint,
 .hamburger-menu,
-.compass-3d--tappable,
-.viewmenu,
-.viewmenu__key,
-.viewmenu__op,
-.viewmenu__close {
+.compass-3d--tappable {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -1240,25 +973,16 @@ button:disabled { opacity: 0.35; cursor: default; }
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
 }
-/* The avatar adopt in progress, visible from the top row while MENU is closed. */
 /* An avatar adopted while LOCAL, waiting to be sent. */
 .workshop__btn.workshop__btn--warn {
   color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
 }
-/* The workshop's panels hover over the compass and its pad, which share the
-   top-right corner: the panel is what you are reading, so it wins. The compass
-   drops a layer rather than the panels rising one, because PUBLISH shares the
-   top edge with the chips and must stay pressable above all of it. The chip
-   row also reserves 112px on its right for it, and that strip must let a
-   press through rather than swallow it. */
-/* A rule between the controls in MENU and GRID, so a row reads as one control. */
 /* FACING (ui/FacingRow.tsx): two half-width buttons under the label, the hint under them. */
 .ws__facing .ws__facing-modes { flex: 1 1 100%; }
 .ws__facing .ws__facing-modes .workshop__mode { flex: 1 1 0; }
 .ws__facing { padding-bottom: 6px; }
 .ws__facing .ws__facing-hint { flex: 1 1 100%; }
-/* With undo and redo out of the way, the open panel sits right under its chip. */
 /* The delete X, big enough to hit and to read. */
 .workshop__mini--x {
   font-size: 20px;
@@ -1289,20 +1013,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   text-transform: none;
   color: var(--fg);
 }
-/* No colour of its own, which is what the cube key has always looked like in
-   practice (see the note on --cube): these are the same kind of control, one
-   frames the whole space and the other the planet, and the glyph tells them
-   apart. */
-.touchpad__key--earth { grid-area: earth; }
-/* Amber, the pin's own colour in the scene (palette WARN), so the key and the
-   marker it removes are plainly the same thing. */
-.touchpad__key--pin {
-  grid-area: pin;
-  color: #ffe3b0;
-  background: rgba(255, 176, 32, 0.42);
-  border-color: rgba(255, 200, 110, 0.9);
-}
-.touchpad__key--pin:active { background: rgba(255, 190, 70, 0.8); border-color: #fff4e0; }
 /* The feed, drawn where the bench would be. */
 .feed { position: absolute; inset: 0; overflow-y: auto; padding: 60px 14px 14px; }
 .feed__head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -1722,11 +1432,21 @@ button:disabled { opacity: 0.35; cursor: default; }
 /* Exactly the hamburger's seat: the chip row is at 12,12 inside the workshop
    and the hamburger is its first 38px circle, so the two land on each other and
    the control never moves under the finger that opened it. */
-.menu__close {
+.chip.ws__icon.menu__close {
   position: fixed;
-  top: 12px;
-  left: 12px;
+  /* On the workshop's top-left key, the same size: the menu is outside
+     .workshop, so its --ws-gutter and --ws-bar are written out here. */
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 8px;
+  width: 46px;
+  height: 46px;
   z-index: 2;
+}
+@media (min-width: 900px) and (min-height: 521px) {
+  .chip.ws__icon.menu__close { top: calc(env(safe-area-inset-top, 0px) + 12px); left: 12px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .chip.ws__icon.menu__close { left: max(8px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; }
 }
 .hamburger-icon--open span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
 .hamburger-icon--open span:nth-child(2) { opacity: 0; }
@@ -1933,60 +1653,10 @@ button:disabled { opacity: 0.35; cursor: default; }
 @media (max-width: 520px) {
   .menu__card { width: 100vw; border-right: 0; }
 }
-/* ---------- Rules the port dropped ----------
-
-   Each of these is used by markup that came over from ONOSENDAI whose rule did
-   not. The symptom is always the same shape: an element with no box, or one
-   auto-placed into whatever grid cell was free. */
-/* The turn row: LEFT, RIGHT, then CUT, COPY and PASTE (ONOSENDAI, arkinox
-   2026-10-10), a flex row of 48px keys; relative, so PASTE's question anchors
-   to it. */
-.benchturn {
-  position: relative;
-  display: flex;
-  gap: 4px;
-}
-.benchturn .touchpad__key { width: 48px; height: 48px; }
-/* The count of selected points, in the middle of the directions it moves.
-   Without grid-area it auto-placed into the first free cell, which is the one
-   to the right of the top row. */
-.touchpad__hub {
-  grid-area: hub;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-  border-radius: 9px;
-  background: rgba(0, 229, 255, 0.08);
-  border: 1px solid rgba(0, 229, 255, 0.22);
-  cursor: pointer;
-}
-.touchpad__hub:hover { background: rgba(0, 229, 255, 0.16); }
-.touchpad__hub:active { background: rgba(0, 229, 255, 0.3); border-color: var(--accent); }
-/* The selected point's coordinate, over the turn keys in the bottom-left
-   column (it stood on the end of the TOOLS row until the dropper beside the
-   colour chip needed that width on a phone). The corner is capped short of
-   the colour column, and the readout is the part that gives way, so the two
-   never meet. It takes no taps: the bench is underneath. */
-/* The one selected point's readout, top right under PUBLISH (ONOSENDAI). */
-/* A row of readouts and actions about whatever is in hand. */
-.benchops {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: rgba(6, 14, 22, 0.85);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(8px);
-}
 /* ---------- The compass, and the grid pad under it ----------
 
-   In .ws__view, under PUBLISH at the top right, and only in VIEW: on every
-   other tool that spot shows the selected point's place (.ws__at--top), as in
-   ONOSENDAI. */
+   Inside the view ball at the top right (shell/ViewBall), and the view menu
+   under it. */
 .compass-3d {
   position: static;
   width: 64px;
@@ -2015,76 +1685,9 @@ button:disabled { opacity: 0.35; cursor: default; }
 .compass-label--x { color: #ff4444; text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); }
 .compass-label--y { color: #44ff44; text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); }
 .compass-label--z { color: #4488ff; text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); }
-.viewmenu.viewmenu--bench {
-  position: static;
-  top: auto;
-  right: auto;
-  bottom: auto;
-}
-.viewmenu {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(6, 14, 22, 0.9);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-  touch-action: none;
-}
-.viewmenu__pad {
-  display: grid;
-  grid-template-columns: repeat(3, 34px);
-  grid-template-rows: repeat(3, 34px);
-  gap: 3px;
-  grid-template-areas:
-    ".    up    ."
-    "left hub   right"
-    ".    down  .";
-}
-.viewmenu__key,
-.viewmenu__op {
-  font-family: inherit;
-  color: var(--fg);
-  background: rgba(6, 14, 22, 0.8);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-  touch-action: none;
-  padding: 0;
-}
-.viewmenu__key { font-size: 13px; }
-.viewmenu__key--up { grid-area: up; }
-.viewmenu__key--down { grid-area: down; }
-.viewmenu__key--left { grid-area: left; }
-.viewmenu__key--right { grid-area: right; }
-.viewmenu__key:active { background: rgba(0, 229, 255, 0.28); border-color: var(--accent); }
-.viewmenu__hub {
-  grid-area: hub;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 8px;
-  letter-spacing: 0.1em;
-  color: var(--dim);
-}
-.viewmenu__row { display: grid; grid-template-columns: 1fr; gap: 3px; }
-.viewmenu__op { height: 30px; font-size: 8px; letter-spacing: 0.1em; }
-.viewmenu__op:active { background: rgba(0, 229, 255, 0.28); border-color: var(--accent); }
 /* The three scopes at the foot of the colour column: these points, the piece
    they belong to, the whole object. A row, so the widening reads left to
    right; the column above is two swatches wide and these match it. */
-/* The three reaches, out of the folded column they used to sit in and standing
-   above the colour chip in their own right. Larger than they were, because they
-   are now a first-class control rather than a footer inside a panel. */
-/* The bucket as a two-stage key while a face is in hand (FILL or SEAM): the
-   same dot the two-stage pad keys wear, and its question opens to the left,
-   since the column stands at the right edge. */
-.benchpaste--right { left: auto; right: 0; bottom: 44px; }
-/* The chip and, to its left while one point or face is in hand, the dropper.
-   The reaches above set their dashed edge to the color in hand inline, so
-   the edge says what a press puts down; the dropper keeps the white edge,
-   since it takes a color rather than applying one. */
 /* The Explanation well, and two more the port left bare. */
 .legend__note { font-size: 10px; line-height: 1.5; color: var(--dim); }
 .modal__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2677,7 +2280,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ws__topbtn--close { flex: 0 0 var(--ws-bar); border-radius: 50%; }
 .ws__topbtn.ws__topbtn--deploy { flex: 1.3 1 0; color: var(--ws-ink); background: var(--ok); border-color: var(--ok); font-weight: 700; }
 .ws__topbtn.ws__topbtn--deploy:disabled { opacity: 0.35; }
-/* The avatar being signed or published: a ring round AVATAR. */
+/* PUBLISH while it runs: a ring round the key. */
 .ws__topbtn-ring {
   position: absolute;
   inset: -1px;
@@ -2690,7 +2293,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   animation: ws-ring 1.4s linear infinite;
   pointer-events: none;
 }
-.ws__topbtn.is-signing .ws__topbtn-ring { background: var(--warn); animation-duration: 0.9s; animation-name: ws-pulse; }
 @keyframes ws-ring { to { transform: rotate(360deg); } }
 @keyframes ws-pulse { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) {
@@ -2788,7 +2390,8 @@ button:disabled { opacity: 0.35; cursor: default; }
   border: 1px solid var(--border);
   backdrop-filter: blur(8px);
 }
-.ws__viewmenu-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+/* One column while HOME is the only view here (FIT, TOP, FRONT and SIDE come with the bench port). */
+.ws__viewmenu-views { display: grid; grid-template-columns: 1fr; gap: 4px; }
 .ws__viewmenu-btn {
   min-height: 44px;
   padding: 0 6px;
@@ -2938,10 +2541,8 @@ button:disabled { opacity: 0.35; cursor: default; }
    them. The strip takes that row once, as SET EYE opens, and keeps the same
    height until DONE, so nothing jumps as the eye moves or turns from AUTO
    to CHOSEN. */
-.ws__strip.ws__strip--eye { height: calc(var(--ws-strip) + var(--ws-eyeline)); flex-direction: column; align-items: stretch; gap: 0; padding: 0 var(--ws-gutter); border-top: 2px solid var(--accent); }
 .workshop { --ws-eyeline: 18px; }
 .ws__heldbtn.is-on { color: var(--accent); border: 1px solid rgba(0, 229, 255, 0.6); background: rgba(0, 229, 255, 0.08); }
-.ws__heldbtn--ok { color: var(--ok); }
 /* Two classes, to outrank .benchpaste's own place, which comes later. */
 .benchpaste.ws__ask { left: auto; right: var(--ws-gutter); bottom: calc(100% + 8px); z-index: 4; width: 200px; }
 .benchpaste.ws__ask .workshop__btn { min-height: 44px; font-size: var(--ws-label); }
@@ -3005,7 +2606,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   border-radius: 10px;
   cursor: pointer;
 }
-.ws__tiles.ws__tiles--three { grid-template-columns: repeat(3, 1fr); max-width: 300px; }
 .ws__tile.is-on { color: var(--ws-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
 /* MORE's keys: labelled, thumb-sized, in rows that wrap. */
 .ws__more-sec { display: flex; flex-direction: column; gap: 8px; }
@@ -3034,24 +2634,12 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ws__morebtn:disabled { opacity: 0.32; cursor: default; }
 .ws__morebtn.is-on { color: var(--ws-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .ws__morebtn--danger { color: var(--danger); }
-.ws__morebtn--wide { min-height: 44px; padding: 0 14px; }
 .ws__morepad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 260px; }
 .ws__morepad .ws__morebtn b { font-size: 16px; font-weight: 400; }
 .ws__exact { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .ws__exact-field { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--dim); }
 .ws__exact-input { width: 76px; height: 44px; padding: 0 8px; font-family: inherit; font-size: 13px; color: var(--fg); background: rgba(0, 229, 255, 0.04); border: 1px solid var(--border); border-radius: 8px; }
 .ws__exact-input[aria-invalid='true'] { border-color: var(--danger); }
-/* The beginner path (workshop redesign, phase 4). */
-/* MORE TOOLS: a dashed slot after the four, as wide as two of them. */
-.ws__dockbtn.ws__dockbtn--more { flex: 1.6 1 0; color: var(--dim); border: 1px dashed var(--border); }
-/* The real button the first-visit guide points at, glowing. */
-.ws__dockbtn.is-guide,
-.ws__topbtn.is-guide { position: relative; box-shadow: 0 0 0 2px var(--accent), 0 0 16px rgba(0, 229, 255, 0.55); animation: ws-guide 1.4s ease-in-out infinite; }
-.ws__topbtn.ws__topbtn--deploy.is-guide { box-shadow: 0 0 0 2px var(--ok), 0 0 18px rgba(82, 227, 159, 0.7); }
-@media (prefers-reduced-motion: reduce) {
-  .ws__dockbtn.is-guide,
-.ws__topbtn.is-guide { animation: none; }
-}
 /* A phone: the strip's tool label keeps its icon and ?, the chips their
    picture and name, so every tool's options and MORE fit without scrolling,
    up to a 430px phone. The dock still says which tool is lit. */
@@ -3170,41 +2758,13 @@ button:disabled { opacity: 0.35; cursor: default; }
   max-height: max(160px, calc(100vh - var(--ws-dock) - var(--ws-rail-end) - 8px));
   max-height: max(160px, calc(100dvh - var(--ws-dock) - var(--ws-rail-end) - 8px));
 }
-.ws__sheet.ws__sheet--onstrip {
-  bottom: 100%;
-  /* As tall from the bottom as every other sheet: the strip's height comes off it. */
-  max-height: max(160px, min(calc(42vh - var(--ws-strip)), calc(100vh - var(--ws-bottom) - var(--ws-rail-end) - 8px)));
-  max-height: max(160px, min(calc(42dvh - var(--ws-strip)), calc(100dvh - var(--ws-bottom) - var(--ws-rail-end) - 8px)));
-}
 /* Its strip paints over it, so the strip's own questions (the tiles, PASTE where, COLOR how, the ?) are never under the sheet. */
-.ws__bottom:has(.ws__sheet--onstrip) .ws__strip { z-index: 3; }
 .ws__sheet.ws__sheet--tall {
   bottom: 100%;
   height: max(200px, calc(100vh - var(--ws-bottom) - var(--ws-rail-end) - 8px));
   height: max(200px, calc(100dvh - var(--ws-bottom) - var(--ws-rail-end) - 8px));
   max-height: none;
 }
-/* A sheet of two heights (shell/Sheet `onFull`; the STAMP picker, owner
-   2026-11-29): at rest its own height (--ws-sheet-rest, in pixels, which the
-   bench frames the object above), and FULL up to the top bar, over the rail
-   and the view ball, so a list gets most of the screen. The one height
-   change eases, and not at all for reduced motion. */
-.ws__sheet.ws__sheet--snap {
-  height: calc(var(--ws-sheet-rest, 320) * 1px);
-  max-height: none;
-  transition: height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.ws__sheet.ws__sheet--snap.ws__sheet--full {
-  height: calc(100vh - var(--ws-bottom) - var(--ws-bottom-gap) - var(--ws-top-end) - 8px);
-  height: calc(100dvh - var(--ws-bottom) - var(--ws-bottom-gap) - var(--ws-top-end) - 8px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ws__sheet.ws__sheet--snap { transition: none; }
-}
-/* FULL paints over the rail (5) and the view ball (6); the notices stay over it. */
-.workshop:has(.ws__sheet--full) .ws__bottom { z-index: 6; }
-.workshop:has(.ws__sheet--full) .ws__toast,
-.workshop:has(.ws__sheet--full) .ws__storage { z-index: 7; }
 /* A short screen (an iPhone SE with Safari's bars): the rail folds to two
    columns, UNDO beside REDO and the level's keys beside each other, so the
    sheets keep their room. */
@@ -3248,7 +2808,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   gap: 8px;
 }
 /* Rules written for the old toolbar rows gave these a flex basis; in a column sheet that becomes height. */
-.ws__sheet-body .workshop__help,
 .ws__sheet-body .workshop__name {
   flex: none;
   width: 100%;
@@ -3269,9 +2828,6 @@ button:disabled { opacity: 0.35; cursor: default; }
    bars, so in a panel everything says pan-y. A tap still presses (the
    steppers there are scroll-safe, useRepeatable), and a rail moves only on a
    sideways drag (workshop/railGesture.ts). */
-.workshop :is(.ws__sheet-body, .palettes.ws__sheet, .stamplib__scroll, .ws__viewmenu) * {
-  touch-action: pan-y;
-}
 .ws__panel-title {
   font-size: 10px;
   letter-spacing: 0.02em;
@@ -3283,6 +2839,9 @@ button:disabled { opacity: 0.35; cursor: default; }
   letter-spacing: 0.02em;
   color: var(--dim);
 }
+/* The feed's top bar holds one key: it must not lie as a band across the
+   feed, catching the taps and scrolls of the tiles under it (review of #62). */
+.ws__topbar.ws__topbar--feed { right: auto; }
 /* The store's notice, under the top bar between the rail and the view ball. */
 .ws__toast {
   position: absolute;
@@ -3351,11 +2910,12 @@ button:disabled { opacity: 0.35; cursor: default; }
      room for it beside the column, and only on a narrower window slides left. */
   .workshop:has(.ws__sheet) .ws__bottom { left: max(var(--ws-gutter), calc(100% - var(--ws-col) - 3 * var(--ws-gutter) - 640px)); right: calc(var(--ws-col) + 2 * var(--ws-gutter)); }
   .workshop:has(.ws__sheet) .ws__view { right: calc(var(--ws-col) + 2 * var(--ws-gutter)); }
+  /* With the column open, the notices sit in the middle of the canvas left of it, not on it (review of #62). */
+  .workshop:has(.ws__sheet) :is(.ws__toast, .ws__storage) { left: calc((100% - var(--ws-col) - 2 * var(--ws-gutter)) / 2); max-width: min(360px, calc(100% - var(--ws-col) - 150px)); }
   .ws__strip { border: 1px solid var(--border); border-radius: 12px 12px 0 0; }
   .ws__dock { border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; }
   .ws__sheet,
 .ws__sheet.ws__sheet--tall,
-.ws__sheet.ws__sheet--onstrip,
 .ws__sheet[aria-label='Menu'] {
     position: fixed;
     left: auto;
@@ -3370,9 +2930,6 @@ button:disabled { opacity: 0.35; cursor: default; }
   }
   .ws__sheet-grab { display: none; }
   /* A column is one height: two heights are the phone's (shell/Sheet `onFull`), and STAMP's list and bar share the column. */
-  .ws__sheet.ws__sheet--snap,
-.ws__sheet.ws__sheet--snap.ws__sheet--full { height: auto; transition: none; }
-  .workshop:has(.ws__sheet--full) .ws__bottom { z-index: 4; }
   /* The palette in the column: eight to a row, as upright, not the wide window's sixteen. */
   .palettes.ws__sheet .palettes__grid { grid-template-columns: repeat(8, 1fr); }
 }
@@ -3403,6 +2960,8 @@ button:disabled { opacity: 0.35; cursor: default; }
   .ws__rail { left: max(var(--ws-gutter), var(--ws-safe-l)); }
   .ws__view { right: max(var(--ws-gutter), var(--ws-safe-r)); }
   .workshop:has(.ws__sheet) .ws__view { right: calc(var(--ws-col) + 2 * var(--ws-gutter) + var(--ws-safe-r)); }
+  /* With the column open, the notices sit in the middle of the canvas left of it, not on it (review of #62). */
+  .workshop:has(.ws__sheet) :is(.ws__toast, .ws__storage) { left: calc((100% - var(--ws-col) - 2 * var(--ws-gutter) - var(--ws-safe-r)) / 2); max-width: min(360px, calc(100% - var(--ws-col) - 150px)); }
   .ws__bottom { flex-direction: row; padding: 0 var(--ws-safe-r) 0 var(--ws-safe-l); background: rgba(4, 9, 15, 0.97); border-top: 1px solid var(--border); }
   /* The dock as wide as its tools need, from 44px a slot; the strip the
      rest, at least the held bar's eight slots. The dock paints over a
@@ -3410,15 +2969,12 @@ button:disabled { opacity: 0.35; cursor: default; }
      sets its painting order too, and the strip comes after it here. */
   .ws__dock { order: 0; flex: 0 1 auto; min-width: 0; gap: 0; padding-left: 2px; padding-right: 2px; border-top: 0; z-index: 2; }
   .ws__dock .ws__dockbtn { flex: 0 1 56px; min-width: 44px; }
-  .ws__dock .ws__dockbtn.ws__dockbtn--more { flex: 0 1 88px; }
   .ws__dock .ws__colorchip { flex: 0 0 44px; }
   .ws__strip { order: 1; flex: 1 0 352px; min-width: 352px; height: var(--ws-dock); padding-bottom: var(--ws-safe-b); border-top: 0; border-left: 1px solid var(--border); }
   /* Eight 44px slots in 352px: the held bar fits a 667px phone held sideways beside a six-tool dock. */
   .ws__strip.ws__strip--held { padding: 0; }
-  .ws__strip.ws__strip--eye { height: calc(var(--ws-dock) + var(--ws-eyeline)); padding: 0 0 var(--ws-safe-b); }
   .ws__sheet,
 .ws__sheet.ws__sheet--tall,
-.ws__sheet.ws__sheet--onstrip,
 .ws__sheet[aria-label='Menu'] {
     position: fixed;
     left: auto;
@@ -3436,10 +2992,6 @@ button:disabled { opacity: 0.35; cursor: default; }
      together, so it keeps the phone's two ways (the list while choosing, then
      the pick's line and the bar) at that one height, and at rest scrolls if
      the bar is taller than what is left. */
-  .ws__sheet.ws__sheet--snap,
-.ws__sheet.ws__sheet--snap.ws__sheet--full { height: auto; transition: none; }
-  .workshop:has(.ws__sheet--full) .ws__bottom { z-index: 4; }
-  .stamplib-sheet .ws__sheet-body { overflow-y: auto; }
   .palettes.ws__sheet .palettes__grid { grid-template-columns: repeat(8, 1fr); }
 }
 /* Where to put the held points. It opens above the clipboard row, and
@@ -3478,8 +3030,5 @@ button:disabled { opacity: 0.35; cursor: default; }
 .ws__strip-opts .ws__slot { flex: 1 1 0; min-width: 0; width: auto; height: 44px; justify-content: center; overflow: hidden; }
 .ws__strip-opts .ws__slot-name,
 .ws__strip-opts .ws__slot-meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stamplib-sheet .ws__sheet-body { overflow: hidden; padding-bottom: 0; }
-.stamplib__act .ws__key { top: 4px; right: 10px; }
 .ws__topbtn--back { color: var(--accent); border-color: var(--accent); }
 /* How many groups are hidden on the bench: white on dark, not the held orange. */
-.ws__badge.ws__badge--hidden { top: -4px; right: -6px; color: #fff; background: rgba(6, 14, 22, 0.95); box-shadow: inset 0 0 0 1px var(--fg); }

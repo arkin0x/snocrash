@@ -43,7 +43,7 @@ import { LoginModal } from './LoginModal'
 import { MenuOverlay } from './MenuOverlay'
 import { PaletteModal } from './PaletteModal'
 import { ZipImport } from './ZipImport'
-import { closePopup, holding, letGo, popupOpen, typingIn, workshopEscape } from './escape'
+import { closeAllPopups, closePopup, holding, letGo, popupOpen, typingIn, workshopEscape } from './escape'
 import { Dock } from './shell/Dock'
 import { Rail } from './shell/Rail'
 import { Sheet } from './shell/Sheet'
@@ -263,10 +263,10 @@ export function Workshop(): JSX.Element | null {
   }
   const closeSheet = (): void => setSheet(null)
   // One sheet at a time: an area or MORE puts the palette away, and the palette puts them away.
-  const toggle = (s: SheetKind): void => { setPickerOpen(false); setSheet((cur) => (cur === s ? null : s)) }
+  const toggle = (s: SheetKind): void => { closeAllPopups(); setPickerOpen(false); setSheet((cur) => (cur === s ? null : s)) }
   // The view menu and a sheet are never up together: Esc closes one at a time, in sight.
   const toggleView = (): void => { if (!viewOpen) { setSheet(null); setPickerOpen(false) } setViewOpen(!viewOpen) }
-  const tapColor = (): void => { if (pickerOpen) { setPickerOpen(false); return } setSheet(null); setPickerOpen(true) }
+  const tapColor = (): void => { if (pickerOpen) { setPickerOpen(false); return } closeAllPopups(); setSheet(null); setPickerOpen(true) }
 
   /**
    * IMPORT: a 3D file picked or dropped, read off the main thread

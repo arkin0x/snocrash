@@ -16,11 +16,12 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Download, Plus, Trash2, Upload, X } from 'lucide-react'
+import { Check, Download, Plus, Trash2, Upload } from 'lucide-react'
 import { BUILT_IN, BUILT_IN_NAME, explainPasteProblem, hexAt, parsePaletteText, type Palette } from 'sno-core/snoPalette'
 import { rgbToHex } from 'sno-core/shards'
 import { paletteNevent, useNostr } from '../store/useNostr'
 import { useWorkshop, type NamedPalette } from '../store/useWorkshop'
+import { ModalClose } from './ModalClose'
 import { ConfirmModal } from './ConfirmModal'
 import { sheetEscape } from './escape'
 
@@ -235,7 +236,7 @@ export function PaletteModal({ onClose }: { onClose: () => void }): JSX.Element 
               : `${activeName} · ${active.length} colors · a color on the wire is an index into this`}
           </p>
         </div>
-        <button className="chip ws__icon" onClick={fold} aria-label="Close"><X size={16} strokeWidth={2.25} /></button>
+        <ModalClose onClose={fold} label="Close the palette" title="Close the palette (Esc)" />
       </div>
 
       <div className="palettes__body">

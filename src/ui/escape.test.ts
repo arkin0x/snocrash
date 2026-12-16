@@ -13,6 +13,8 @@ import PALETTE from './PaletteModal.tsx?raw'
 import WORKSHOP_SHELL from './Workshop.tsx?raw'
 import SHARD_SHEET from './sheets/ShardSheet.tsx?raw'
 
+const SHELL_AND_SHEETS = Object.values(import.meta.glob(['./shell/*.tsx', './sheets/*.tsx'], { query: '?raw', import: 'default', eager: true })) as string[]
+
 /** The workshop and OBJECT's sheet, where RETRACT's question is asked (2026-12-15). */
 const WORKSHOP = `${WORKSHOP_SHELL}\n${SHARD_SHEET}`
 
@@ -113,7 +115,8 @@ describe('Escape in the workshop', () => {
   })
 
   it('never closes the workshop: no Escape path reaches closeWorkshop, and Bench no longer handles the key', () => {
-    for (const src of [ESCAPE, WORKSHOP, BENCH, PALETTE]) expect(src).not.toMatch(/closeWorkshop/)
+    expect(SHELL_AND_SHEETS.length).toBeGreaterThan(8)
+    for (const src of [ESCAPE, WORKSHOP, BENCH, PALETTE, ...SHELL_AND_SHEETS]) expect(src).not.toMatch(/closeWorkshop/)
     expect(BENCH).not.toMatch(/['"]Escape['"]/)
   })
 })

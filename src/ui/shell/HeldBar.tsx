@@ -45,6 +45,12 @@ export function HeldBar({ onMore, moreBadge }: { onMore: () => void; moreBadge: 
   useEffect(() => { if (!faceHeld && asking === 'color') setAsking(null) }, [faceHeld, asking])
   // Esc puts a question away before it lets go of what is held.
   usePopupEscape(asking !== null, () => setAsking(null))
+  const tool = useWorkshop((s) => s.tool)
+  // Q and E turn what is held only in SELECT and LOOK (Bench keys); elsewhere they turn the stamp.
+  const turnKeys = tool === 'select' || tool === 'view'
+  // In FACE with only points held, DELETE would take every face on them, which
+  // is not what a face tap meant (the old pad's rule): it greys, and stays put.
+  const noDelete = tool === 'face' && !faceHeld
   const w = useWorkshop.getState
   const count = heldCount(faceHeld ? 0 : points, faceHeld ? 0 : objects, faceHeld ? 1 : 0)
   const held = clip ? [clip.points.length ? `${clip.points.length} point${clip.points.length === 1 ? '' : 's'}` : '', clip.parts.length ? `${clip.parts.length} object${clip.parts.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ') : ''
@@ -55,10 +61,10 @@ export function HeldBar({ onMore, moreBadge }: { onMore: () => void; moreBadge: 
         <span>{count.word}</span>
       </button>
       <button className="ws__heldbtn" disabled={!canMove} onClick={() => w().rotateSelected(-1)} title="A quarter turn left, in the working plane (Q)" aria-label="Turn left" {...noCallout}>
-        <RotateCcw size={18} strokeWidth={2} aria-hidden /><span>LEFT</span><kbd className="ws__key" aria-hidden>Q</kbd>
+        <RotateCcw size={18} strokeWidth={2} aria-hidden /><span>LEFT</span>{turnKeys && <kbd className="ws__key" aria-hidden>Q</kbd>}
       </button>
       <button className="ws__heldbtn" disabled={!canMove} onClick={() => w().rotateSelected(1)} title="A quarter turn right (E)" aria-label="Turn right" {...noCallout}>
-        <RotateCw size={18} strokeWidth={2} aria-hidden /><span>RIGHT</span><kbd className="ws__key" aria-hidden>E</kbd>
+        <RotateCw size={18} strokeWidth={2} aria-hidden /><span>RIGHT</span>{turnKeys && <kbd className="ws__key" aria-hidden>E</kbd>}
       </button>
       <button className="ws__heldbtn" disabled={!canMove} onClick={() => w().copySelection()} title="Copy what you hold, and its faces; it stays where it is" aria-label="Copy the selection" {...noCallout}>
         <Copy size={18} strokeWidth={2} aria-hidden /><span>COPY</span>
@@ -78,7 +84,7 @@ export function HeldBar({ onMore, moreBadge }: { onMore: () => void; moreBadge: 
       >
         <PaintBucket size={18} strokeWidth={2} aria-hidden /><span>COLOR</span>
       </button>
-      <button className="ws__heldbtn ws__heldbtn--danger" onClick={() => { if (faceHeld) w().deleteSelectedFace(); else w().deleteSelected() }} title={faceHeld ? 'Remove the face (Del)' : 'Delete what you hold (Del)'} aria-label={faceHeld ? 'Delete the face' : 'Delete selected'} {...noCallout}>
+      <button className="ws__heldbtn ws__heldbtn--danger" disabled={noDelete} onClick={() => { if (faceHeld) w().deleteSelectedFace(); else w().deleteSelected() }} title={faceHeld ? 'Remove the face (Del)' : 'Delete what you hold (Del)'} aria-label={faceHeld ? 'Delete the face' : 'Delete selected'} {...noCallout}>
         <Trash2 size={18} strokeWidth={2} aria-hidden /><span>DELETE</span><kbd className="ws__key" aria-hidden>DEL</kbd>
       </button>
       <button className="ws__heldbtn" onClick={onMore} title="Everything rarer: JOINED, CUT, FILL, SUBDIVIDE, the move pad" aria-label="More" {...noCallout}>

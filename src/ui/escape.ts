@@ -93,22 +93,32 @@ export function letGo(): void {
 }
 
 /**
- * The question open on the strip or the held bar, if any: one at a time, the
- * newest. Esc puts it away first (workshopEscape 'popup'), as ONOSENDAI's
- * useEscape stack does for them, before the sheet, the view menu and what is
- * held.
+ * The questions open on the strip or the held bar, newest last. Esc puts the
+ * newest away first (workshopEscape 'popup'), as ONOSENDAI's useEscape stack
+ * does, before the sheet, the view menu and what is held. A stack, not one
+ * slot: with the ? help and the shapes both open, the older one must still
+ * answer Esc once the newer has gone (review of #62).
  */
-let popupClose: (() => void) | null = null
+const popups: Array<() => void> = []
 
 /** Whether a popup is open, for workshopEscape. */
-export function popupOpen(): boolean { return popupClose !== null }
+export function popupOpen(): boolean { return popups.length > 0 }
 
-/** Put the open popup away; whether there was one. */
+/** Put the newest popup away; whether there was one. */
 export function closePopup(): boolean {
-  const close = popupClose
+  const close = popups[popups.length - 1]
   if (!close) return false
   close()
   return true
+}
+
+/**
+ * Put every popup away, for a sheet or the palette opening over the strip: a
+ * question left under it would be out of sight, and the first Esc would go to
+ * it and seem to do nothing (review of #62).
+ */
+export function closeAllPopups(): void {
+  for (const close of [...popups].reverse()) close()
 }
 
 /** While `open`, Esc calls `close` before anything else on the bench. */
@@ -117,8 +127,15 @@ export function usePopupEscape(open: boolean, close: () => void): void {
   latest.current = close
   useEffect(() => {
     if (!open) return
-    const mine = (): void => latest.current()
-    popupClose = mine
-    return () => { if (popupClose === mine) popupClose = null }
+    return pushPopup(() => latest.current())
   }, [open])
+}
+
+/** Register an open popup's close; the returned function takes it off again. */
+export function pushPopup(close: () => void): () => void {
+  popups.push(close)
+  return () => {
+    const i = popups.indexOf(close)
+    if (i >= 0) popups.splice(i, 1)
+  }
 }
