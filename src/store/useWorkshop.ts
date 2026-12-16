@@ -1479,10 +1479,11 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     setShowEye: (on) => { set({ showEye: on }); try { localStorage.setItem(EYE_KEY, on ? '1' : '0') } catch { /* private mode */ } },
     setStepBySize: (on) => { set({ stepBySize: on, turnPivot: null }); try { localStorage.setItem(BY_SIZE_KEY, on ? '1' : '0') } catch { /* private mode */ } },
     moveStep: (axis) => {
-      const { stepBySize, selection, partSel } = get()
+      const { stepBySize, selection, partSel, tool } = get()
       const snap = get().step()
       const s = get().current()
-      if (!stepBySize || !s) return snap
+      // Not in LOOK, where this app can still move and turn what is held by the keys: the chip and X are not there, so neither is the size (review of #67).
+      if (!stepBySize || tool === 'view' || !s) return snap
       return sizeStep(heldSize(s, selection, partSel, useBenchResolved.getState().resolved), axis, snap, true)
     },
     step: () => TICKS_PER_UNIT / get().division,
@@ -1828,7 +1829,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         // The shard's own id is in the key: the same indices in another object
         // are other points, and must not inherit this one's pivot (review of
         // parity #33).
-        const bySize = get().stepBySize
+        const bySize = get().stepBySize && get().tool !== 'view'
         const key = `${s.id}:${bySize ? 'size:' : ''}${step}:${plane}:${[...chosen].sort((a, b) => a - b).join(',')}:${placed.join(',')}`
         // BY SIZE: about the middle of what is held as drawn, placed objects' own size included, so a kit piece turns in place.
         const box = bySize ? heldBox(s, chosen, placed, useBenchResolved.getState().resolved) : null

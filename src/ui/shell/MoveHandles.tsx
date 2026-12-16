@@ -175,7 +175,7 @@ export function MoveHandles(): JSX.Element {
   const hubRef = (el: HTMLElement | null): void => { hub.current = el }
   const frame = useRef<HandleFrame | null>(null)
   // The drag in flight: which axis, where it began, the steps it has made, and the history to fold it into.
-  const drag = useRef<{ axis: 0 | 1 | 2; id: number; x: number; y: number; perUnit: [number, number]; steps: number; travel: number; past: ReturnType<typeof useWorkshop.getState>['past']; before: ReturnType<ReturnType<typeof useWorkshop.getState>['current']>; shardId: string | null; slop: number; step: number } | null>(null)
+  const drag = useRef<{ axis: 0 | 1 | 2; id: number; x: number; y: number; perUnit: [number, number]; steps: number; travel: number; past: ReturnType<typeof useWorkshop.getState>['past']; before: ReturnType<ReturnType<typeof useWorkshop.getState>['current']>; shardId: string | null; slop: number; step: number; anchored: boolean } | null>(null)
 
   useEffect(() => {
     const draw = (f: HandleFrame | null): void => {
@@ -215,7 +215,7 @@ export function MoveHandles(): JSX.Element {
     e.stopPropagation()
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* followed by the element anyway */ }
     const st = useWorkshop.getState()
-    drag.current = { axis, id: e.pointerId, x: e.clientX, y: e.clientY, perUnit: f.perUnit[axis], steps: 0, travel: 0, past: st.past, before: st.current(), shardId: st.currentId, slop: slopFor(e.pointerType), step: stepOf(axis) }
+    drag.current = { axis, id: e.pointerId, x: e.clientX, y: e.clientY, perUnit: f.perUnit[axis], steps: 0, travel: 0, past: st.past, before: st.current(), shardId: st.currentId, slop: slopFor(e.pointerType), step: stepOf(axis), anchored: false }
   }
   const move = (e: React.PointerEvent<HTMLButtonElement>): void => {
     const d = drag.current
@@ -227,9 +227,20 @@ export function MoveHandles(): JSX.Element {
     // Measured once as the drag began: the count of steps stays in one length, and a big piece is not measured again every move.
     const step = d.step
     const steps = handleSteps(dx, dy, d.perUnit, TICKS_PER_UNIT, step)
-    if (steps !== d.steps) {
-      moveHeld(d.axis, (steps - d.steps) * step)
-      d.steps = steps
+    // One step at a time, counting only the steps that land: a step refused at
+    // the grid's edge is not counted, so a drag out past the edge and back
+    // ends where it began (review of #67). The fold into one UNDO is anchored
+    // on the first step that lands, not on the press: on an object opened
+    // from the feed that first step makes it yours (a new id), and the drag
+    // is still one UNDO.
+    const sign = Math.sign(steps - d.steps)
+    while (d.steps !== steps) {
+      const was = useWorkshop.getState().current()
+      moveHeld(d.axis, sign * step)
+      const w = useWorkshop.getState()
+      if (w.current() === was) break
+      if (!d.anchored) { d.anchored = true; d.past = w.past.slice(0, -1); d.before = w.past[w.past.length - 1] ?? null; d.shardId = w.currentId }
+      d.steps += sign
     }
   }
   const up = (e: React.PointerEvent<HTMLButtonElement>): void => {
@@ -241,7 +252,7 @@ export function MoveHandles(): JSX.Element {
     // A drag: every step it made, one UNDO, as an OPACITY drag is (shardRows),
     // a full history too: the history keeps its cap, so its length tells nothing.
     const now = useWorkshop.getState()
-    if (d.before && now.currentId === d.shardId && now.current() !== d.before) useWorkshop.setState({ past: dragHistory(d.past, d.before, now.past) })
+    if (d.anchored && d.before && now.currentId === d.shardId && now.current() !== d.before) useWorkshop.setState({ past: dragHistory(d.past, d.before, now.past) })
   }
 
   return (

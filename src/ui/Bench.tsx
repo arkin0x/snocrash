@@ -778,7 +778,10 @@ export function Keys(): null {
  */
 function HeldProbe(): null {
   const shard = useWorkshop((s) => s.current())
-  const resolved = useResolved(shard ?? null)
+  // Resolved as the bench draws it (benchRefs), so BY SIZE measures what is on screen (review of #67).
+  const me = useNostr((s) => s.pubkey)
+  const refs = benchRefs(shard ?? null, me)
+  const resolved = useResolved(shard ?? null, refs.self, refs.author)
   useEffect(() => { useBenchResolved.setState({ resolved }) }, [resolved])
   useEffect(() => () => useBenchResolved.setState({ resolved: new Map() }), [])
   return null
