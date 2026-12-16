@@ -12,6 +12,12 @@
  *     move up, move down and remove, and its own controls: AXIS, SPEED in
  *     turns a minute (stored as c cycles every b seconds), REVERSE, its
  *     amount, REST for an elevator, START (the phase), and a path's points.
+ *   - FOLLOW PATH's FACING: ALIGN TO PATH turns the object to face the way
+ *     it travels, and UPRIGHT (only with ALIGN) keeps it level, turning
+ *     left and right alone (DECK-0003 §1.14, Facing a path; ONOSENDAI #1225,
+ *     arkinox: "if I made a car with an animation path it will follow the
+ *     path and not drive sideways"). Written as a `face` entry after the
+ *     path, which takes one of the four (sno-core/anim).
  *   - PREVIEW: PLAY, PAUSE, STOP and a scrub through one cycle, on the bench.
  *
  * Distances show in grid units, in the published frame the bench's axes and
@@ -24,11 +30,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Pause, Play, Repeat2, Square, X } from 'lucide-react'
 import { TICKS_PER_UNIT, type ShardModel } from 'sno-core/shards'
-import { MAX_MOTIONS, PATH_MAX, readAnim, type Motion } from 'sno-core/anim'
+import { entryCount, PATH_MAX, readAnim, type Motion } from 'sno-core/anim'
 import {
-  addPoint, addPreset, amountKind, amountOf, listOf, mayFlicker, MOTION_NAMES, moveMotion, movePoint, objectReach, perMinute, pointsOf, PRESETS,
-  rawOf, removeMotion, removePoint, reverse, reversible, setAmount, setAxis, setPhase, setPoint, setRest, setSpeed, showNumber, SPEED_STEPS, stepSpeed,
-  type Edited, type PresetId, type Waypoint,
+  addPoint, addPreset, amountKind, amountOf, fullNote, listOf, mayFlicker, MOTION_NAMES, moveMotion, movePoint, objectReach, perMinute, pointsOf, PRESETS,
+  rawOf, removeMotion, removePoint, reverse, reversible, roomFor, setAmount, setAxis, setPhase, setPoint, setRest, setSpeed, showNumber, SPEED_STEPS, stepSpeed,
+  toggleAlign, toggleUpright, type Edited, type PresetId, type Waypoint,
 } from 'sno-core/animEdit'
 import { reducedMotionNow } from '../scene/animMotion'
 import { noCallout, useRepeatable } from '../hooks/useRepeatable'
@@ -111,7 +117,9 @@ export function AnimEditor(): JSX.Element {
   const now = (): Motion[] => { const r = rawAnim(useWorkshop.getState().current()); return Array.isArray(r) ? listOf(r) : [] }
   const add = (id: PresetId): void => {
     if (!shard) return
-    apply(addPreset(now(), id, objectReach(shard)), (k) => (k.length < MAX_MOTIONS ? [...k, nextKey.current++] : k))
+    const before = now()
+    const e = addPreset(before, id, objectReach(shard))
+    apply(e, (k) => (e.list.length > before.length ? [...k, nextKey.current++] : k))
     // Show it at once: picking a preset is asking to see it.
     if (!useAnimPreview.getState().on) useAnimPreview.getState().play()
   }
@@ -121,7 +129,9 @@ export function AnimEditor(): JSX.Element {
     preview.setScrub((clientX - r.left) / r.width)
   }
   // Entries a reader ignores (malformed, unknown, past the fourth): the next edit writes the list without them.
-  const ignored = Array.isArray(raw) ? raw.length - readAnim(raw).length : 0
+  const ignored = Array.isArray(raw) ? raw.length - entryCount(readAnim(raw)) : 0
+  // A facing path takes one of the four entries (sno-core/animEdit roomFor).
+  const room = roomFor(list)
   const share = preview.scrub ?? 0
 
   return (
@@ -168,15 +178,15 @@ export function AnimEditor(): JSX.Element {
         <span className="workshop__label">ADD</span>
         <div className="workshop__modes">
           {PRESETS.map((p) => (
-            <button key={p.id} className="workshop__mode" title={p.tip} disabled={list.length >= MAX_MOTIONS} onClick={() => add(p.id)}>{p.label}</button>
+            <button key={p.id} className="workshop__mode" title={p.tip} disabled={!room} onClick={() => add(p.id)}>{p.label}</button>
           ))}
         </div>
       </div>
       {list.length === 0 && <div className="ws__explain">Pick one to make this object move. It loops forever and everyone sees it move at the same time.</div>}
-      {list.length >= MAX_MOTIONS && <div className="ws__explain">Up to {MAX_MOTIONS} motions</div>}
+      {!room && <div className="ws__explain">{fullNote(list)}</div>}
 
       {list.map((m, i) => (
-        <MotionCard key={keys.current[i]} m={m} i={i} count={list.length} bind={bind} apply={apply} now={now} />
+        <MotionCard key={keys.current[i]} m={m} i={i} count={list.length} room={room} bind={bind} apply={apply} now={now} />
       ))}
 
       {note && <div className="ws__explain ws__anim-note" role="status">{note}</div>}
@@ -189,7 +199,7 @@ type Bind = ReturnType<typeof useRepeatable>
 type Apply = (e: Edited, keyed?: (k: number[]) => number[]) => void
 const swap = (i: number, j: number) => (k: number[]): number[] => { if (j >= 0 && j < k.length) [k[i], k[j]] = [k[j], k[i]]; return k }
 
-function MotionCard({ m, i, count, bind, apply, now }: { m: Motion; i: number; count: number; bind: Bind; apply: Apply; now: () => Motion[] }): JSX.Element {
+function MotionCard({ m, i, count, room, bind, apply, now }: { m: Motion; i: number; count: number; room: boolean; bind: Bind; apply: Apply; now: () => Motion[] }): JSX.Element {
   const name = MOTION_NAMES[m.word] ?? m.word.toUpperCase()
   const speed = perMinute(m)
   const kind = amountKind(m)
@@ -251,6 +261,15 @@ function MotionCard({ m, i, count, bind, apply, now }: { m: Motion; i: number; c
         <span className="workshop__value">°</span>
         <button className="workshop__btn" {...bind(() => { const l = now(); apply(setPhase(l, i, l[i].phi + 15)) })} aria-label="Start later" title="Later">+</button>
       </div>
+      {m.word === 'path' && (
+        <div className="workshop__row" role="group" aria-label="Facing">
+          <span className="workshop__label">FACING</span>
+          <div className="workshop__modes">
+            <button className={`workshop__mode ${m.face ? 'is-on' : ''}`} aria-pressed={!!m.face} disabled={!m.face && !room} title="Turn to face the way it travels" onClick={() => apply(toggleAlign(now(), i))}>ALIGN TO PATH</button>
+            <button className={`workshop__mode ${m.face === 'upright' ? 'is-on' : ''}`} aria-pressed={m.face === 'upright'} disabled={!m.face} title="Stay level, turning only left and right" onClick={() => apply(toggleUpright(now(), i))}>UPRIGHT</button>
+          </div>
+        </div>
+      )}
       {m.word === 'path' && <PathPoints m={m} i={i} apply={apply} now={now} />}
     </div>
   )
