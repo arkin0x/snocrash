@@ -64,6 +64,7 @@ import { Vector3 } from 'three'
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js'
 import { cornerAverage, weld } from '../lib/weld'
 import { subdivide, subdivideNotice } from '../lib/subdivide'
+import { addMembers, allHeld, canAdd, canRemove, carryGroups, cleanName, copyName, freeName, groupsOf, heldBy, heldState, hiddenSets, isEmpty, makeGroup, membersHeld, missing, nextName, remapGroups, removeMembers, withAppendedGroup, withGroups, withoutHidden, type Held, type RemapHint, type ShardGroup } from '../lib/shardGroups'
 import { withCredit, type Credit } from 'sno-core/feed'
 import { useNostr } from './useNostr'
 import { attach, initialShards, persist, saveNow as saveStored } from './workshopStorage'
@@ -207,6 +208,12 @@ export interface ClipPoints {
    * tick, as it always has.
    */
   unit?: number
+  /**
+   * What PASTE names the group it makes: the shard's name for a whole shard
+   * (COPY in MENU), a group's name when exactly that group was copied. Absent:
+   * the group is "Paste 1", "Paste 2".
+   */
+  name?: string
 }
 
 /** The selected points, exactly where they are, with the faces wholly among them, and the selected placed objects. */
@@ -622,6 +629,40 @@ export interface WorkshopState {
   subdivideSelection: () => void
   removeFace: (index: number) => void
   clearShard: () => void
+  /**
+   * GROUPS (ONOSENDAI's, owner 2026-11-23; lib/shardGroups.ts): named groups
+   * of the shard's points, faces and placed objects, kept on the workshop's
+   * copy of the shard and never published. Every change to a group is an
+   * edit, so UNDO takes it back like any other; every other edit carries the
+   * groups across (remapGroups).
+   *
+   * A new group from what is held, under `name` (else "Group 1", "Group 2").
+   * Its id, or null when nothing is held.
+   */
+  createGroup: (name?: string) => string | null
+  /** A group's new name; a blank name changes nothing. */
+  renameGroup: (id: string, name: string) => void
+  /** The whole group into hand when any of it is not held yet; all of it out of hand when it is all held. A hidden group shows first. */
+  toggleGroupSelection: (id: string) => void
+  /** What is held, added to the group. */
+  addSelectionToGroup: (id: string) => void
+  /** What is held, taken out of the group. A group left empty goes (UNDO brings it back). */
+  removeSelectionFromGroup: (id: string) => void
+  /**
+   * Groups hidden on the bench, as `groupKey(shard, group)`: drawn nowhere
+   * on the bench and never held, until shown again. The bench's own state for
+   * the session, never written to the shard: what is published has every
+   * group. VIEW draws them all.
+   */
+  hiddenGroups: string[]
+  /** Hide a group on the bench, or show it again. Hiding lets go of what of it is held. */
+  setGroupHidden: (id: string, hidden: boolean) => void
+  /** A copy of the group's geometry, put down on the original as a group of its own ("Rock 2"), held and ready to move. The new group's id. */
+  duplicateGroup: (id: string) => string | null
+  /** The group goes; its geometry stays. */
+  deleteGroup: (id: string) => void
+  /** The group goes with every point, face and placed object it holds, in one UNDO. The panel asks first. */
+  deleteGroupAndGeometry: (id: string) => void
   undo: () => void
   redo: () => void
   /** The current shard in wire form, for the clipboard. */
@@ -656,9 +697,9 @@ export interface WorkshopState {
    * version to the same address and every object placing it follows. On the
    * bench, one UNDO brings the old version back. 'missing' when there is no
    * such shard, 'unsaved' when storage refused it. The list changes at once;
-   * the answer comes once the write has committed, or failed. `groups` hears
-   * how many of the shard's groups came along (none until this workshop has
-   * groups).
+   * the answer comes once the write has committed, or failed. The shard's
+   * groups come along where the new geometry still holds them
+   * (lib/shardGroups.ts carryGroups); `groups` hears how many came and went.
    */
   replaceShard: (id: string, model: ShardModel, groups?: (n: { kept: number; dropped: number }) => void, from?: string) => Promise<'saved' | 'unsaved' | 'missing'>
   /** Mark a shard as matching the import printed `from`, changing nothing else (an UPDATE that found it UP TO DATE). */
@@ -688,8 +729,8 @@ export function shardFromText(text: string, id: string): ShardModel | null {
  * What an import's UPDATE makes of `old` (replaceShard): `old`'s id, name
  * and credit, everything drawn from `given`; the WALK word, bounce with
  * springboard, and a "corner" origin kept from `old` when the file says
- * nothing of them. Pure: lib/importKeep.ts asks it whether an update would
- * change anything. ONOSENDAI's also carries the shard's groups.
+ * nothing of them, and the shard's groups as far as the new geometry holds
+ * them. Pure: lib/importKeep.ts asks it whether an update would change anything.
  */
 export function updatedShard(old: ShardModel, given: ShardModel): { next: ShardModel; kept: number; dropped: number } {
   // An import's UPDATE: nobody signed it, so nothing it carries is trusted.
@@ -715,7 +756,9 @@ export function updatedShard(old: ShardModel, given: ShardModel): { next: ShardM
   const bounced = benchBounce !== 0 && bounceOf(walled) === 0 ? withBounce(walled, benchBounce, springboardOf(old)) : walled
   // The origin likewise (DECK-0003 §1.21): a file without the field never moves where the shard lands.
   const placed = originIsCorner(old) && !originIsCorner(bounced) ? withOrigin(bounced, true) : bounced
-  return { next: placed, kept: 0, dropped: 0 }
+  // The groups the new geometry still holds come along; one it cannot find all of goes (lib/shardGroups.ts carryGroups).
+  const carried = carryGroups(old, placed)
+  return { next: withGroups(placed, carried.groups), kept: carried.groups.length, dropped: carried.dropped }
 }
 
 /**
@@ -888,6 +931,25 @@ function group(s: Pick<ShardModel, 'vertices'>, index: number): number[] {
   return out
 }
 
+/** A hidden group's key in `hiddenGroups`: the shard and the group, so a group hidden in one shard never hides its namesake in a duplicate. */
+export const groupKey = (shardId: string, groupId: string): string => `${shardId}/${groupId}`
+
+/** The groups of `s` hidden on the bench. */
+export function hiddenIn(hidden: readonly string[], s: ShardModel | null): ShardGroup[] {
+  if (!s || hidden.length === 0) return []
+  const keys = new Set(hidden)
+  return groupsOf(s).filter((g) => keys.has(groupKey(s.id, g.id)))
+}
+
+/**
+ * What is in hand, as GROUPS reads it (lib/shardGroups Held): the points, the
+ * placed objects, and FACE's one tapped face. ONOSENDAI holds many faces
+ * (`selectedFaces`); this app holds one.
+ */
+export function heldOf(st: { selection: number[]; partSel: number[]; selectedFace: number | null }): Held {
+  return { selection: st.selection, partSel: st.partSel, selectedFaces: st.selectedFace === null ? [] : [st.selectedFace] }
+}
+
 /**
  * A face as the three points it spans, order-free. By points, not vertex
  * indices: two vertices can stand on one spot (a copy, a stamp's own
@@ -966,7 +1028,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
   // step made the undo entry the rest of the drag shares.
   let live: string | null = null
 
-  const edit = (fn: (s: ShardModel) => ShardModel | null, notice: string | null = null, liveKey: string | null = null): boolean => {
+  const edit = (fn: (s: ShardModel) => ShardModel | null, notice: string | null = null, liveKey: string | null = null, opts: { hint?: RemapHint; ownGroups?: boolean } = {}): boolean => {
     const joining = liveKey !== null && live === liveKey
     live = liveKey
     // An object opened from the feed becomes yours on its first change, and
@@ -985,8 +1047,13 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     const { shards, currentId, past } = get()
     const i = shards.findIndex((s) => s.id === currentId)
     if (i < 0) return false
-    const next = fn(shards[i])
-    if (!next) return false
+    const made = fn(shards[i])
+    if (!made) return false
+    // The groups follow the geometry (lib/shardGroups.ts): carried across
+    // whatever the edit did, unless the edit is one that sets them itself
+    // (a group's own change, PASTE's new group).
+    const had = groupsOf(shards[i])
+    const next = opts.ownGroups || (had.length === 0 && groupsOf(made).length === 0) ? made : withGroups(made, remapGroups(shards[i], made, had, opts.hint))
     // A no-op on the stored shard is not a step: no undo entry, no save. The
     // feed's copy can differ from your stored one (an unpublished local
     // edit), so the check above does not settle it (review of parity #33).
@@ -1108,6 +1175,20 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
    * IMPORT's: its own line, the name an empty shard takes, and `fitted`, a
    * whole shard already fitted to the target's own unit.
    */
+  /** What selecting a group holds, as members. */
+  const heldMembers = (s: ShardModel, g: ShardGroup): { vertices: number[]; faces: number[]; parts: number[] } => {
+    const h = heldBy(s, g)
+    return { vertices: h.selection, faces: [], parts: h.partSel }
+  }
+
+  /** A clip of exactly one group's members carries that group's name, so its paste is "Rock 2" rather than "Paste 3". */
+  const namedClip = (s: ShardModel, clip: ClipPoints | null): ClipPoints | null => {
+    if (!clip) return null
+    const held = heldOf(get())
+    const g = groupsOf(s).find((x) => heldState(s, x, held) === 'all' && missing(heldMembers(s, x), membersHeld({ ...held, selectedFaces: [] })) === 0)
+    return g ? { ...clip, name: g.name } : clip
+  }
+
   const putDown = (clip: ClipPoints, where: PastePlace, self?: string, as?: { notice: string; name?: string; fitted?: boolean }): boolean => {
     const { plane, level } = get()
     if (clip.points.length === 0 && clip.parts.length === 0) return false
@@ -1162,7 +1243,13 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     const base = s.vertices.length
     const firstPart = s.parts?.length ?? 0
     const many = clip.points.length + clip.parts.length > 1
-    const added = edit((m) => {
+    // What it puts down is a group of its own (ONOSENDAI, owner 2026-11-23):
+    // named after the shard or the group it was copied from, the file it was
+    // imported from, or "Paste 1", "Paste 2". In the same edit, so one UNDO
+    // takes the paste and its group together.
+    const groups = groupsOf(s)
+    const groupName = as ? freeName(groups, as.name ?? 'Import') : clip.name ? freeName(groups, clip.name) : nextName(groups, 'Paste')
+    const added = edit((m) => withAppendedGroup(m, ((): ShardModel => {
       const pasted = clip.faces.map((f) => f.map((i) => base + i) as [number, number, number])
       let next: ShardModel = {
         ...m,
@@ -1192,7 +1279,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (as && empty && clip.faces.length === 0) return { ...next, mode: 'points' }
       // The first faces switch the shard to SOLID, as a stamp's or FILL's do.
       return { ...next, mode: solidIfFirstFaces(m, next).mode }
-    }, as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, selected: move ${many ? 'them' : 'it'} into place.`)
+    })(), groupName), as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, selected: move ${many ? 'them' : 'it'} into place. New group: ${groupName}.`, null, { ownGroups: true })
     // The selection is set here rather than through setSelection, which
     // widens to every vertex sharing a point: pasted exactly, the copy sits
     // on its original and widening would take both, so the nudges could
@@ -1212,6 +1299,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     address: null,
     aimKey: null,
     selection: [], partSel: [],
+    hiddenGroups: [],
     invert: false,
     picking: false,
     facePick: [],
@@ -1775,6 +1863,8 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     deleteSelected: () => {
       const { selection, partSel } = get()
       if (selection.length === 0 && partSel.length === 0) return
+      // Which placed objects and faces went, for the groups (lib/shardGroups remapGroups).
+      const hint: RemapHint = { partsGone: new Set(partSel) }
       edit((before) => {
         // Selected placed objects go first; references nothing places any more go with them.
         const s = partSel.length ? removeParts(before, partSel) : before
@@ -1783,11 +1873,11 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         if (gone.size === 0) return s === before ? null : s
         const remap = new Map<number, number>()
         s.vertices.forEach((_, i) => { if (!gone.has(i)) remap.set(i, remap.size) })
-        const faces = s.faces
-          .filter((f) => !f.some((i) => gone.has(i)))
-          .map((f) => f.map((i) => remap.get(i) as number) as [number, number, number])
+        const kept = s.faces.map((_, i) => i).filter((i) => !s.faces[i].some((v) => gone.has(v)))
+        const faces = kept.map((i) => s.faces[i].map((v) => remap.get(v) as number) as [number, number, number])
+        hint.faceFrom = kept
         return { ...s, vertices: s.vertices.filter((_, i) => !gone.has(i)), faces }
-      })
+      }, null, null, { hint })
       set({ selection: [], partSel: [], selectedFace: null, facePick: [] })
     },
 
@@ -1802,12 +1892,12 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (!got) return
       const res = got.r
       const n = res.shard.vertices.length
-      edit(() => res.shard, `${res.merged} point${res.merged === 1 ? '' : 's'} welded${res.colored ? ', and the faces keep their own colors now' : ''}. ${n} vert${n === 1 ? 'ex' : 'ices'}.`)
+      edit(() => res.shard, `${res.merged} point${res.merged === 1 ? '' : 's'} welded${res.colored ? ', and the faces keep their own colors now' : ''}. ${n} vert${n === 1 ? 'ex' : 'ices'}.`, null, { hint: { vertexTo: res.vertexTo, faceTo: res.faceTo } })
       set({ selection: [], partSel: [], selectedFace: null, facePick: [] })
     },
 
     cutSelection: () => {
-      const got = onLive((s) => clipOf(s, get().selection, get().partSel))
+      const got = onLive((s) => namedClip(s, clipOf(s, get().selection, get().partSel)))
       if (!got) return
       const clip = got.r
       set({ clip })
@@ -1817,7 +1907,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
 
     copySelection: () => {
       const s = get().current()
-      const clip = s ? clipOf(s, get().selection, get().partSel) : null
+      const clip = s ? namedClip(s, clipOf(s, get().selection, get().partSel)) : null
       if (!clip) return
       set({ clip, notice: `${countLabel(clip)} copied. PASTE puts ${clip.points.length === 1 ? 'it' : 'them'} down, on any tool.` })
     },
@@ -1825,7 +1915,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     clearClip: () => set({ clip: null }),
 
     duplicateSelection: () => {
-      const got = onLive((s) => clipOf(s, get().selection, get().partSel))
+      const got = onLive((s) => namedClip(s, clipOf(s, get().selection, get().partSel)))
       if (!got) return
       const clip = got.r
       set({ clip })
@@ -1835,7 +1925,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     copyShard: (model) => {
       const clip = clipOf(model, model.vertices.map((_, i) => i), (model.parts ?? []).map((_, i) => i))
       if (!clip) return false
-      set({ clip: { ...clip, unit: model.unit }, notice: `Copied "${model.name}". PASTE puts it in any shard.` })
+      set({ clip: { ...clip, unit: model.unit, name: model.name }, notice: `Copied "${model.name}". PASTE puts it in any shard.` })
       return true
     },
 
@@ -1930,7 +2020,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       })
       if (!got) return
       const res = got.r
-      edit(() => res.shard, subdivideNotice(res))
+      edit(() => res.shard, subdivideNotice(res), null, { hint: { faceFrom: res.faceFrom, midpoints: res.midpoints } })
       // Whole points, as every selection is, so a midpoint that landed on an
       // occupied spot is in hand with what stands there.
       get().setSelection([...res.corners, ...res.added])
@@ -1940,6 +2030,128 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
 
     // Everything drawn goes, placements included (their refs with them); undo brings it back.
     clearShard: () => { edit((s) => { const { refs: _r, parts: _p, facecolors: _f, ...rest } = s; return { ...rest, vertices: [], faces: [] } }); set({ selection: [], partSel: [], selectedFace: null, facePick: [] }) },
+
+    createGroup: (name) => {
+      const s = get().current()
+      if (!s) return null
+      const groups = groupsOf(s)
+      const g = makeGroup(s, name && cleanName(name) ? freeName(groups, name) : nextName(groups), membersHeld(heldOf(get())))
+      if (!g) { set({ notice: 'Select something first: a new group holds what you hold.' }); return null }
+      return edit((cur) => withGroups(cur, [...groupsOf(cur), g]), `New group: ${g.name}.`, null, { ownGroups: true }) ? g.id : null
+    },
+
+    renameGroup: (id, name) => {
+      const n = cleanName(name)
+      const g = groupsOf(get().current()).find((x) => x.id === id)
+      if (!g || !n || n === g.name) return
+      edit((cur) => withGroups(cur, groupsOf(cur).map((x) => (x.id === id ? { ...x, name: n } : x))), null, null, { ownGroups: true })
+    },
+
+    toggleGroupSelection: (id) => {
+      const s = get().current()
+      const g = groupsOf(s).find((x) => x.id === id)
+      if (!s || !g) return
+      const { selection, partSel, selectedFace } = get()
+      const want = heldBy(s, g)
+      if (heldState(s, g, heldOf(get())) === 'all') {
+        set({
+          selection: nextSelection(selection, want.selection, true),
+          partSel: nextSelection(partSel, want.partSel, true),
+          selectedFace: selectedFace !== null && g.faces.includes(selectedFace) ? null : selectedFace,
+          facePick: [],
+        })
+        return
+      }
+      // A hidden group shows as it is taken in hand: nothing is held out of sight.
+      const key = groupKey(s.id, id)
+      set({
+        hiddenGroups: get().hiddenGroups.filter((k) => k !== key),
+        selection: nextSelection(selection, want.selection, false),
+        partSel: nextSelection(partSel, want.partSel, false),
+        selectedFace: null,
+        facePick: [],
+      })
+    },
+
+    addSelectionToGroup: (id) => {
+      const g = groupsOf(get().current()).find((x) => x.id === id)
+      const held = heldOf(get())
+      if (!g || !canAdd(g, held)) return
+      const m = membersHeld(held)
+      edit((cur) => withGroups(cur, groupsOf(cur).map((x) => (x.id === id ? addMembers(x, m) : x))), `Added to ${g.name}.`, null, { ownGroups: true })
+    },
+
+    removeSelectionFromGroup: (id) => {
+      const g = groupsOf(get().current()).find((x) => x.id === id)
+      const held = heldOf(get())
+      if (!g || !canRemove(g, held)) return
+      const gone = isEmpty(removeMembers(g, allHeld(held)))
+      edit((cur) => withGroups(cur, groupsOf(cur).flatMap((x) => (x.id !== id ? [x] : gone ? [] : [removeMembers(x, allHeld(held))]))), gone ? `${g.name} held nothing else, so it went. UNDO brings it back.` : `Taken out of ${g.name}.`, null, { ownGroups: true })
+    },
+
+    setGroupHidden: (id, hidden) => {
+      const s = get().current()
+      const g = groupsOf(s).find((x) => x.id === id)
+      if (!s || !g) return
+      const key = groupKey(s.id, id)
+      const rest = get().hiddenGroups.filter((k) => k !== key)
+      if (!hidden) { set({ hiddenGroups: rest }); return }
+      // What of it is held is let go: nothing moves or goes out of sight.
+      const want = heldBy(s, g)
+      const pts = new Set([...g.vertices, ...g.faces.flatMap((k) => s.faces[k] ?? [])])
+      const { selection, partSel, selectedFace } = get()
+      const faceGoes = selectedFace !== null && (g.faces.includes(selectedFace) || (s.faces[selectedFace] ?? []).some((v) => pts.has(v)))
+      set({
+        hiddenGroups: [...rest, key],
+        selection: selection.filter((i) => !pts.has(i)),
+        partSel: nextSelection(partSel, want.partSel, true),
+        selectedFace: faceGoes ? null : selectedFace,
+        facePick: [],
+      })
+    },
+
+    duplicateGroup: (id) => {
+      const s = get().current()
+      const g = groupsOf(s).find((x) => x.id === id)
+      if (!s || !g) return null
+      const want = heldBy(s, g)
+      const clip = clipOf(s, want.selection, want.partSel)
+      if (!clip) return null
+      const name = copyName(groupsOf(s), g.name)
+      // PASTE's own path, without touching the clipboard: on the original, held, its own group.
+      const ok = putDown(clip, 'exact', undefined, { notice: `${name} put down on ${g.name}, held: move it into place.`, name })
+      if (!ok) return null
+      const after = groupsOf(get().current())
+      return after[after.length - 1]?.id ?? null
+    },
+
+    deleteGroup: (id) => {
+      const g = groupsOf(get().current()).find((x) => x.id === id)
+      if (!g) return
+      const key = groupKey(get().currentId ?? '', id)
+      if (edit((cur) => withGroups(cur, groupsOf(cur).filter((x) => x.id !== id)), `Group ${g.name} deleted. What it held stays.`, null, { ownGroups: true })) set({ hiddenGroups: get().hiddenGroups.filter((k) => k !== key) })
+    },
+
+    deleteGroupAndGeometry: (id) => {
+      const s = get().current()
+      const g = groupsOf(s).find((x) => x.id === id)
+      if (!s || !g) return
+      const hint: RemapHint = { partsGone: new Set(g.parts.filter((i) => s.parts?.[i])) }
+      const done = edit((before) => {
+        // Its placed objects first, references nothing places any more with them; then its points, with every face on them; then its own faces.
+        const p = g.parts.length ? removeParts(before, g.parts) : before
+        const gone = new Set(g.vertices.filter((i) => p.vertices[i]))
+        const own = new Set(g.faces)
+        const remap = new Map<number, number>()
+        p.vertices.forEach((_, i) => { if (!gone.has(i)) remap.set(i, remap.size) })
+        const kept = p.faces.map((_, i) => i).filter((i) => !own.has(i) && !p.faces[i].some((v) => gone.has(v)))
+        const faces = kept.map((i) => p.faces[i].map((v) => remap.get(v) as number) as [number, number, number])
+        const seams = p.facecolors && p.facecolors.length === p.faces.length ? p.facecolors : null
+        const after: ShardModel = { ...p, vertices: gone.size ? p.vertices.filter((_, i) => !gone.has(i)) : p.vertices, faces, facecolors: seams && faces.length ? kept.map((i) => seams[i]) : undefined }
+        return withGroups(after, remapGroups(before, after, groupsOf(before).filter((x) => x.id !== id), { ...hint, faceFrom: kept }))
+      }, `${g.name} deleted, with everything it held. UNDO brings it back.`, null, { ownGroups: true })
+      if (done) set({ selection: [], partSel: [], selectedFace: null, facePick: [], hiddenGroups: get().hiddenGroups.filter((k) => k !== groupKey(s.id, id)) })
+    },
 
     undo: () => {
       live = null
@@ -2102,3 +2314,20 @@ useWorkshop.subscribe((next, prev) => {
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   ;(window as unknown as { __workshop?: unknown }).__workshop = useWorkshop
 }
+
+/**
+ * Nothing hidden is ever held (GROUPS' HIDE, ONOSENDAI's rule): whatever put
+ * it in hand (a tap on a stack whose other vertex is hidden, a box, ALL,
+ * JOINED), it is let go as it arrives. One place, rather than in every way
+ * of selecting.
+ */
+useWorkshop.subscribe((st, prev) => {
+  if (st.hiddenGroups.length === 0) return
+  if (st.selection === prev.selection && st.partSel === prev.partSel && st.selectedFace === prev.selectedFace && st.hiddenGroups === prev.hiddenGroups && st.currentId === prev.currentId) return
+  const s = st.current()
+  if (!s) return
+  const held = heldOf(st)
+  const kept = withoutHidden(held, hiddenSets(s, hiddenIn(st.hiddenGroups, s)))
+  if (kept === held) return
+  useWorkshop.setState({ selection: [...kept.selection], partSel: [...kept.partSel], selectedFace: kept.selectedFaces.length ? st.selectedFace : null })
+})

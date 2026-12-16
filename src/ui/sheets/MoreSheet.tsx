@@ -7,10 +7,11 @@
  * what a tap on a face does (arkinox, 2026-10-10). TAKE COLOR needs one vertex
  * or a face, as sampleColor does. ONOSENDAI's MORE (workshop/sheets/MoreSheet.tsx, workshop
  * redesign phase 2), ported 2026-12-15, without what this app has not got
- * yet: NEW GROUP, the exact place of one point, BOX and PAINT's TAKE COLOR.
+ * yet: the exact place of one point, BOX and PAINT's TAKE COLOR. NEW GROUP
+ * came with GROUPS (2026-12-16).
  */
 
-import { ClipboardPaste, Copy, Eraser, FlipVertical2, Globe, Grid2x2Plus, Link, Merge, Pipette, Puzzle, Scissors, Triangle, WandSparkles, Waypoints } from 'lucide-react'
+import { ClipboardPaste, Copy, Eraser, FlipVertical2, Globe, Grid2x2Plus, Group, Link, Merge, Pipette, Puzzle, Scissors, Triangle, WandSparkles, Waypoints } from 'lucide-react'
 import { noCallout, useRepeatable } from '../../hooks/useRepeatable'
 import { stackedSpots } from '../../lib/weld'
 import { ticksOf, unitsLabel } from 'sno-core/shards'
@@ -58,7 +59,11 @@ function Key({ icon: Icon, label, title, onClick, disabled, aria, danger }: { ic
   )
 }
 
-export function MoreBody(): JSX.Element | null {
+/**
+ * `onNewGroup`: NEW GROUP made a group (its id), or did not (null): the
+ * workshop swaps MORE for GROUPS with the new row on top (sheets/GroupsSheet).
+ */
+export function MoreBody({ onNewGroup }: { onNewGroup?: (id: string | null) => void } = {}): JSX.Element | null {
   const shard = useWorkshop((s) => s.current())
   const tool = useWorkshop((s) => s.tool)
   const selection = useWorkshop((s) => s.selection)
@@ -86,6 +91,7 @@ export function MoreBody(): JSX.Element | null {
             <Key icon={Link} label="JOINED" title="Everything joined by faces to what you hold (C)" aria="Select connected" disabled={selection.length === 0} onClick={() => w().selectConnected()} />
             <Key icon={Scissors} label="CUT" title="Cut what you hold, and its faces, to the clipboard" aria="Cut the selection" disabled={selection.length === 0 && partSel.length === 0} onClick={() => w().cutSelection()} />
             <Key icon={Copy} label="DUPLICATE" title="A copy put down at once, held, ready to move" aria="Duplicate the selection" disabled={selection.length === 0 && partSel.length === 0} onClick={() => w().duplicateSelection()} />
+            <Key icon={Group} label="NEW GROUP" title="A new group from what you hold (Ctrl+G)" aria="Make a group from the selection" onClick={() => { const id = w().createGroup(); onNewGroup?.(id) }} />
             <Key icon={Triangle} label="FILL" title="Faces across these points: a flat set becomes one face, a solid set its hull (Enter)" aria="Fill the selection" disabled={points < 3} onClick={() => w().fillSelection()} />
             <Key icon={Grid2x2Plus} label="SUBDIVIDE" title="Cut each fully selected face into four, or a selected edge in two" aria="Subdivide the selection" disabled={points < 2} onClick={() => w().subdivideSelection()} />
             <Key icon={Puzzle} label="PIECE" title="The color in hand onto these points and everything joined to them by faces" aria="Color the connected piece" disabled={selection.length === 0} onClick={() => w().colorConnected(w().color)} />
