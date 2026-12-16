@@ -430,6 +430,36 @@ button:disabled { opacity: 0.35; cursor: default; }
   font-variant-numeric: tabular-nums;
 }
 .workshop__btn--x { color: #ff4444; }
+/* A value you can tap to type (GRID SIZE, as ONOSENDAI's): the number as
+   it was, a faint underline to say it takes a tap, and the field in its
+   place while typing, the same width so the row does not move. */
+.workshop__value.ws__value-tap {
+  min-width: 52px;
+  height: 32px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted rgba(0, 229, 255, 0.45);
+  border-radius: 0;
+  cursor: text;
+}
+.ws__value-input {
+  width: 52px;
+  height: 32px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fg);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 5px;
+}
 /* POINT SIZE, GLOW, RADIUS and GLOW STRENGTH (ui/GlowRows.tsx): always here,
    greyed but readable when they do not apply, so nothing below them moves. */
 .ws__glow {
@@ -2964,7 +2994,7 @@ button:disabled { opacity: 0.35; cursor: default; }
   /* With the column open, the notices sit in the middle of the canvas left of it, not on it (review of #62). */
   /* Sideways the rail is two keys wide (UNDO beside REDO, to about 102px), so
      the notices centre between it and the view ball beside the column. */
-  .workshop:has(.ws__sheet) :is(.ws__toast, .ws__storage) { left: calc(110px + (100% - 110px - var(--ws-col) - 2 * var(--ws-gutter) - var(--ws-safe-r) - 64px) / 2); max-width: min(360px, calc(100% - 110px - var(--ws-col) - 4 * var(--ws-gutter) - var(--ws-safe-r) - 64px)); }
+  .workshop:has(.ws__sheet) :is(.ws__toast, .ws__storage) { left: calc(110px + (100% - 110px - var(--ws-col) - 2 * var(--ws-gutter) - var(--ws-safe-r) - 64px) / 2); max-width: max(160px, min(360px, calc(100% - 110px - var(--ws-col) - 4 * var(--ws-gutter) - var(--ws-safe-r) - 64px))); }
   .ws__bottom { flex-direction: row; padding: 0 var(--ws-safe-r) 0 var(--ws-safe-l); background: rgba(4, 9, 15, 0.97); border-top: 1px solid var(--border); }
   /* The dock as wide as its tools need, from 44px a slot; the strip the
      rest, at least the held bar's eight slots. The dock paints over a
