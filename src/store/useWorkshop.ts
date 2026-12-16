@@ -943,11 +943,18 @@ export function hiddenIn(hidden: readonly string[], s: ShardModel | null): Shard
 
 /**
  * What is in hand, as GROUPS reads it (lib/shardGroups Held): the points, the
- * placed objects, and FACE's one tapped face. ONOSENDAI holds many faces
- * (`selectedFaces`); this app holds one.
+ * placed objects, and FACE's tapped face. ONOSENDAI holds many faces
+ * (`selectedFaces`); this app remembers only the last face tapped, while
+ * every tapped face's corners stay held. So the face counts as held only when
+ * what is held is exactly its corners; otherwise a group takes the points,
+ * and a second face tapped, or a group held before the tap, is not lost
+ * (review of #65).
  */
-export function heldOf(st: { selection: number[]; partSel: number[]; selectedFace: number | null }): Held {
-  return { selection: st.selection, partSel: st.partSel, selectedFaces: st.selectedFace === null ? [] : [st.selectedFace] }
+export function heldOf(st: { selection: number[]; partSel: number[]; selectedFace: number | null; current?: () => ShardModel | null }, s: Pick<ShardModel, 'vertices' | 'faces'> | null | undefined = st.current?.()): Held {
+  const f = st.selectedFace
+  const corners = f !== null && s?.faces[f] ? new Set(s.faces[f].flatMap((v) => group(s, v))) : null
+  const faceOnly = !!corners && st.selection.every((i) => corners.has(i))
+  return { selection: st.selection, partSel: st.partSel, selectedFaces: faceOnly && f !== null ? [f] : [] }
 }
 
 /**
@@ -2036,7 +2043,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (!s) return null
       const groups = groupsOf(s)
       const g = makeGroup(s, name && cleanName(name) ? freeName(groups, name) : nextName(groups), membersHeld(heldOf(get())))
-      if (!g) { set({ notice: 'Select something first: a new group holds what you hold.' }); return null }
+      if (!g) { set({ notice: 'Nothing is held to make a group of.' }); return null }
       return edit((cur) => withGroups(cur, [...groupsOf(cur), g]), `New group: ${g.name}.`, null, { ownGroups: true }) ? g.id : null
     },
 
@@ -2119,7 +2126,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (!clip) return null
       const name = copyName(groupsOf(s), g.name)
       // PASTE's own path, without touching the clipboard: on the original, held, its own group.
-      const ok = putDown(clip, 'exact', undefined, { notice: `${name} put down on ${g.name}, held: move it into place.`, name })
+      const ok = putDown(clip, 'exact', undefined, { notice: `${name} put down on ${g.name}, held.`, name })
       if (!ok) return null
       const after = groupsOf(get().current())
       return after[after.length - 1]?.id ?? null
@@ -2323,10 +2330,15 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
  */
 useWorkshop.subscribe((st, prev) => {
   if (st.hiddenGroups.length === 0) return
-  if (st.selection === prev.selection && st.partSel === prev.partSel && st.selectedFace === prev.selectedFace && st.hiddenGroups === prev.hiddenGroups && st.currentId === prev.currentId) return
+  if (st.selection === prev.selection && st.partSel === prev.partSel && st.selectedFace === prev.selectedFace && st.hiddenGroups === prev.hiddenGroups && st.currentId === prev.currentId && st.tool === prev.tool) return
+  // LOOK draws every group, hidden or not, and this app's LOOK can hold what a
+  // tap lands on: there nothing is hidden, so nothing is let go. Leaving LOOK
+  // comes back here (the tool changed) and lets go of what is hidden (review of #65).
+  if (st.tool === 'view') return
   const s = st.current()
   if (!s) return
-  const held = heldOf(st)
+  // The tapped face as it is, not as GROUPS reads it (heldOf): a hidden face is let go even with other points held.
+  const held: Held = { selection: st.selection, partSel: st.partSel, selectedFaces: st.selectedFace === null ? [] : [st.selectedFace] }
   const kept = withoutHidden(held, hiddenSets(s, hiddenIn(st.hiddenGroups, s)))
   if (kept === held) return
   useWorkshop.setState({ selection: [...kept.selection], partSel: [...kept.partSel], selectedFace: kept.selectedFaces.length ? st.selectedFace : null })

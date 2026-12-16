@@ -62,7 +62,7 @@ describe('making groups', () => {
     w().create('s')
     w().placeStamp([0, 0, 0])
     expect(w().createGroup()).toBeNull()
-    expect(w().notice).toMatch(/Select something first/)
+    expect(w().notice).toBe('Nothing is held to make a group of.')
     w().setSelection([0, 1, 2])
     const id = w().createGroup()
     expect(id).toBeTruthy()
@@ -89,6 +89,34 @@ describe('making groups', () => {
     w().createGroup('Obj')
     expect(named('Obj')).toMatchObject({ vertices: [], faces: [], parts: [0] })
     expect(groupCounts(cur(), named('Obj'))).toEqual({ points: 0, faces: 0, objects: 1 })
+  })
+
+  it('two faces tapped in FACE make a group of all their corners, not of the last face alone (review of #65)', () => {
+    w().create('s')
+    w().placeStamp([0, 0, 0])
+    w().selectVertex(null)
+    w().selectFace(0)
+    w().selectFace(5)
+    const held = new Set(w().selection)
+    w().createGroup('Two')
+    const g = named('Two')
+    expect(g.faces).toEqual([])
+    expect(new Set(g.vertices)).toEqual(held)
+    for (const k of [0, 5]) for (const v of cur().faces[k]) expect(g.vertices.some((i) => cur().vertices[i].p.join() === cur().vertices[v].p.join())).toBe(true)
+  })
+
+  it('a held group and a face tapped after it: the new group keeps the group\'s points', () => {
+    w().create('s')
+    w().placeStamp([0, 0, 0])
+    w().setTool('face')
+    w().setSelection([0, 1, 2, 3])
+    w().createGroup('Four')
+    w().selectFace(7)
+    const held = new Set(w().selection)
+    for (const i of [0, 1, 2, 3]) expect(held.has(i)).toBe(true)
+    w().createGroup('More')
+    expect(new Set(named('More').vertices)).toEqual(held)
+    expect(named('More').faces).toEqual([])
   })
 
   it('PASTE makes a new group of what it put down, named after what was copied, in the same UNDO', () => {
@@ -451,6 +479,17 @@ describe('the panel\'s functions', () => {
       expect(view.shard.faces[j].map((i) => pointKey(ticksOf(view.shard.vertices[i])))).toEqual(s.faces[k].map((i) => pointKey(ticksOf(s.vertices[i]))))
     }
     expect(hiddenView(s, null)).toBeNull()
+  })
+
+  it('LOOK draws every group, so it may hold what is hidden; leaving LOOK lets go of it (review of #65)', () => {
+    twoBlocks()
+    const a = named('A')
+    w().setGroupHidden(a.id, true)
+    w().setTool('view')
+    w().setSelection(cur().vertices.map((_, i) => i))
+    expect(w().selection.some((i) => a.vertices.includes(i))).toBe(true)
+    w().setTool('select')
+    expect(w().selection.some((i) => a.vertices.includes(i))).toBe(false)
   })
 
   it('WELD that makes a pasted face the twin of its original keeps a group of those faces, on the face kept', () => {

@@ -2815,7 +2815,7 @@ button:disabled { opacity: 0.35; cursor: default; }
    columns, UNDO beside REDO and the level's keys beside each other, so the
    sheets keep their room. */
 @media (max-height: 700px) {
-  .workshop { --ws-rail-h: 174px; }
+  .workshop { --ws-rail-h: 180px; }
   .ws__rail { display: grid; grid-template-columns: 44px 44px; gap: 6px; }
   .ws__level { grid-column: 1 / -1; display: grid; grid-template-columns: 44px 44px; gap: 6px; margin-top: 0; }
   .ws__level-value { grid-column: 1 / -1; grid-row: 2; min-height: 24px; flex-direction: row; gap: 5px; }

@@ -258,7 +258,7 @@ export function GroupsBody({ made = null, onMadeSeen }: BodyProps = {}): JSX.Ele
     shardId.current = shard?.id
     setOpen(null); setRenaming(null); setDeleteAsk(null)
   }, [shard?.id])
-  const held = useMemo(() => heldOf({ selection, partSel, selectedFace }), [selection, partSel, selectedFace])
+  const held = useMemo(() => heldOf({ selection, partSel, selectedFace }, shard), [selection, partSel, selectedFace, shard])
   const rows = useMemo(() => {
     if (!shard) return []
     const hidden = new Set(hiddenKeys)

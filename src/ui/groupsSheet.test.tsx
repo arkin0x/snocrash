@@ -332,7 +332,7 @@ describe('the keys', () => {
     expect(none.prevented).toBe(true)
     expect(groups()).toEqual([])
     expect(sheets(m.all())).toEqual([])
-    expect(useWorkshop.getState().notice).toBe('Select something first: a new group holds what you hold.')
+    expect(useWorkshop.getState().notice).toBe('Nothing is held to make a group of.')
     useWorkshop.getState().setSelection([4, 5, 6, 7])
     key('KeyG', { ctrl: true })
     await new Promise((r) => setTimeout(r, 5))
