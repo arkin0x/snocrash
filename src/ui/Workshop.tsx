@@ -172,7 +172,7 @@ function useOpenAddress(address: string | null): void {
  * any of them changes size, the window does, or a sheet comes or goes.
  * ONOSENDAI's useBenchInsets, without its tutorial card and SET EYE.
  */
-function useBenchInsets(root: React.RefObject<HTMLDivElement>, sheet: SheetKind | null, picker: boolean, open: boolean, making: boolean): void {
+function useBenchInsets(root: React.RefObject<HTMLDivElement>, sheet: SheetKind | null, picker: boolean, open: boolean, making: boolean, hasShard: boolean): void {
   useLayoutEffect(() => {
     const el = root.current
     if (!open || !making || !el || typeof ResizeObserver === 'undefined') return
@@ -197,7 +197,8 @@ function useBenchInsets(root: React.RefObject<HTMLDivElement>, sheet: SheetKind 
     window.addEventListener('resize', measure)
     measure()
     return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
-  }, [root, sheet, picker, open, making])
+  // hasShard: a sheet that only draws with an object open (MENU) mounts when the object arrives, and is measured then (review of #66).
+  }, [root, sheet, picker, open, making, hasShard])
   // Shut, or on the feed, the bench frames nothing: the next opening starts from the middle.
   useEffect(() => { if (!open || !making) useBenchView.setState({ insets: { top: 0, bottom: 0, rest: 0, right: 0 } }) }, [open, making])
 }
@@ -224,7 +225,7 @@ export function Workshop(): JSX.Element | null {
   useOpenAddress(openedAddress)
   // The bench frames the object clear of the bars and an open sheet.
   const root = useRef<HTMLDivElement>(null)
-  useBenchInsets(root, sheet, pickerOpen, open, view === 'make')
+  useBenchInsets(root, sheet, pickerOpen, open, view === 'make', !!shard)
   // Choosing an object for OBJECT lasts only while the feed is open for it:
   // back on the bench by any road, a later tap on a tile opens it again.
   useEffect(() => { if (view === 'make' && useWorkshop.getState().picking) useWorkshop.getState().setPicking(false) }, [view])

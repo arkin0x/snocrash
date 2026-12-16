@@ -17,12 +17,7 @@ import { useWorkshop } from '../../store/useWorkshop'
 import { benchPose, orbitBy, planeAfter, requestView, useBenchView, type ViewKind } from '../benchAxes'
 import { stepDivision } from '../divisions'
 
-/**
- * The grid's quarter turns: up and down tip it about the screen's horizontal,
- * left and right roll it about the line of sight (benchAxes planeAfter), so
- * the next points go down on another plane while the object stays put. RESET
- * puts the grid back on the floor and the view back where the bench opens.
- */
+/** The views the menu asks the bench for (benchAxes ViewKind). */
 const VIEWS: Array<{ kind: ViewKind; label: string; title: string }> = [
   { kind: 'home', label: 'HOME', title: 'The view the bench opens on' },
   { kind: 'fit', label: 'FIT', title: 'The whole object in view, from where you look' },
@@ -31,6 +26,12 @@ const VIEWS: Array<{ kind: ViewKind; label: string; title: string }> = [
   { kind: 'side', label: 'SIDE', title: 'From the side, along X' },
 ]
 
+/**
+ * The grid's quarter turns: up and down tip it about the screen's horizontal,
+ * left and right roll it about the line of sight (benchAxes planeAfter), so
+ * the next points go down on another plane while the object stays put. RESET
+ * puts the grid back on the floor and the view back where the bench opens.
+ */
 function GridPad(): JSX.Element {
   const w = useWorkshop.getState
   // On the click, not the press: the menu may scroll on a short screen, and a scroll that starts on a key must not turn the grid.

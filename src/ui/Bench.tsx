@@ -28,7 +28,7 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, BufferGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Line, LineBasicMaterial, Matrix4, MeshBasicMaterial, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { AdditiveBlending, BufferGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
 import { partMatrix } from 'sno-core/parts'
 import { animOf, hasAnim } from 'sno-core/anim'
 import type { ClockReading } from 'sno-core/animClock'
@@ -38,7 +38,7 @@ import { useAnimPreview } from '../store/animPreview'
 import { useNostr } from '../store/useNostr'
 import { ACCENT, BG, WARN } from '../lib/palette'
 import { glowTexture } from '../lib/glow'
-import { GRID_HALF, TICKS_PER_UNIT, centroid, pointKey, rgbToHex, ticksOf, toRender } from 'sno-core/shards'
+import { GRID_HALF, TICKS_PER_UNIT, centroid, pointKey, rgbToHex, ticksOf, toRender, type Ref } from 'sno-core/shards'
 import { BenchGrid } from './benchGrid'
 import { BASE_FAR, BASE_NEAR, clipPlanes, fitDistance, gridReach, gridSphere, minDistanceFor, nextMaxDistance, nextMinDistance, reachFor, reachRadius, shardSphere, type Sphere } from './benchReach'
 import { VIEW_DIRS, benchAxes, benchPose, frameOffset, frameZoom, nudgeFor, orbitOffset, planeAfter, sameAxes, setOrbitSink, useBenchView, type NudgeName } from './benchAxes'
@@ -50,7 +50,7 @@ import { ShardLights } from '../scene/shardLight'
 import { hiddenIn, nextSelection, useWorkshop, type Tool } from '../store/useWorkshop'
 import { hiddenSets, hiddenView } from '../lib/shardGroups'
 import { Hold, noteGesture, tapSlop } from './deadZone'
-import { HandleDots, dotCapacity } from './handleDots'
+import { HandleDots, dotCapacity, dotRadiusPx, perPixelAt1 } from './handleDots'
 import { toolForKey } from './shell/Dock'
 import { EYE_LABEL_OPACITY, EYE_LABEL_PX, eyeLabel, eyeMark, eyeMarkShown } from './eyeMark'
 
@@ -258,19 +258,41 @@ function Ghost(): JSX.Element | null {
       </group>
     )
   }
-  if (tool === 'add') {
-    return (
-      <mesh position={UP(aim)} renderOrder={OVERLAY_ORDER}>
-        <sphereGeometry args={[0.1, 12, 12]} />
-        <meshBasicMaterial color={rgbToHex(color)} transparent opacity={0.5} toneMapped={false} depthWrite={false} />
-      </mesh>
-    )
-  }
+  if (tool === 'add') return <GhostDot at={UP(aim)} color={rgbToHex(color)} />
   if (!model) return null
   return (
     <group position={UP(landing(kind, size, facing, aim, extent, plane))}>
       <ShardMesh shard={model} ghost />
     </group>
+  )
+}
+
+/**
+ * ADD's aim: the point the next tap makes, drawn faint where it lands. Sized
+ * on screen like a handle, a quarter of one division cell round between
+ * DOT_MIN_PX and GHOST_R (handleDots dotRadiusPx). It was a ball 0.1 units
+ * round in the world, twelve 1/120 cells, which close in at that division
+ * filled the screen (ONOSENDAI, arkinox 2026-11-29; review of #66). Now at
+ * 1/120 it sits inside its own cell, and at a whole unit it is a little
+ * bigger than a selected point, so the aim reads as the aim.
+ */
+const GHOST_R = 8
+function GhostDot({ at, color }: { at: [number, number, number]; color: string }): JSX.Element {
+  const ref = useRef<Mesh>(null)
+  const division = useWorkshop((s) => s.division)
+  useFrame((state) => {
+    const m = ref.current
+    if (!m) return
+    const cam = state.camera as PerspectiveCamera
+    // World units per CSS pixel where the aim is, then the radius that holds its pixels there.
+    const perPixel = Math.max(1e-5, cam.position.distanceTo(m.position) * perPixelAt1(cam.fov, fieldHeight(cam, state.size.height)))
+    m.scale.setScalar(perPixel * dotRadiusPx(1 / division / perPixel, GHOST_R))
+  })
+  return (
+    <mesh ref={ref} position={at} renderOrder={OVERLAY_ORDER} scale={1e-5}>
+      <sphereGeometry args={[1, 12, 12]} />
+      <meshBasicMaterial color={color} transparent opacity={0.5} toneMapped={false} depthWrite={false} />
+    </mesh>
   )
 }
 
@@ -958,6 +980,18 @@ function Framer(): null {
 }
 
 /**
+ * How the bench resolves the object's placed objects (lib/parts useResolved),
+ * one rule for what draws them (ShardMesh) and what measures them (Reach):
+ * `self` is your own address for the object, so a placement of itself is seen
+ * as a loop; `author` is whose objects table counts, the signer's for an
+ * object viewed from the feed and yours for one of yours (a copy here carries
+ * yours only: useWorkshop asYours).
+ */
+function benchRefs(shard: { id: string; author?: string | null } | null, me: string | null): { self: Ref | undefined; author: string | null } {
+  return { self: me && shard ? ['a', `33331:${me}:${shard.id}`] : undefined, author: shard?.author ?? me ?? null }
+}
+
+/**
  * The orbit's reach and the camera's depth for the object on the bench
  * (benchReach.ts). The sphere round everything the object draws, its placed
  * objects resolved as ShardMesh resolves them, is measured when the object or
@@ -972,7 +1006,10 @@ function Framer(): null {
 function Reach({ sphere }: { sphere: { current: Sphere | null } }): null {
   const shard = useWorkshop((s) => s.current())
   const size = useThree((s) => s.size)
-  const resolved = useResolved(shard ?? null)
+  // Resolved as the bench draws it (benchRefs), so FIT and HOME frame what is on screen (review of #66).
+  const me = useNostr((s) => s.pubkey)
+  const refs = benchRefs(shard ?? null, me)
+  const resolved = useResolved(shard ?? null, refs.self, refs.author)
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const controls = useThree((s) => s.controls) as unknown as { target: Vector3; maxDistance: number; minDistance: number } | null
   const invalidate = useThree((s) => s.invalidate)
@@ -1095,10 +1132,8 @@ function BenchImpl(): JSX.Element {
           onFaceClick={tool === 'face' ? onFace : undefined}
           onPartClick={tool === 'view' || tool === 'select' || tool === 'face' ? onPart : undefined}
           selectedParts={drawnSel}
-          self={me ? ['a', `33331:${me}:${shard.id}`] : undefined}
-          // Whose table counts: the signer's for an object viewed from the feed;
-          // yours for one of yours (a copy here carries yours only: useWorkshop asYours).
-          author={shard.author ?? me ?? null}
+          self={benchRefs(shard, me).self}
+          author={benchRefs(shard, me).author}
         />
         </AnimClock.Provider>
       )}

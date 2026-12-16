@@ -120,6 +120,7 @@ describe('the draw order (reviews of #41 and ONOSENDAI #452)', () => {
     expect(bench).toMatch(/LineBasicMaterial\(\{ color: WARN, toneMapped: false, transparent: true \}\)/)
     expect(bench).toMatch(/<sprite [^>]*renderOrder=\{OVERLAY_ORDER\}>/)
     expect(bench).toMatch(/l\.renderOrder = OVERLAY_ORDER/)
-    expect(bench).toMatch(/<mesh position=\{UP\(aim\)\} renderOrder=\{OVERLAY_ORDER\}>/)
+    // ADD's aim (GhostDot), sized on screen since #66.
+    expect(bench).toMatch(/<mesh ref=\{ref\} position=\{at\} renderOrder=\{OVERLAY_ORDER\} scale=\{1e-5\}>/)
   })
 })

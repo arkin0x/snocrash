@@ -23,6 +23,8 @@ const { ViewBall } = await import('./shell/ViewBall')
 const { Strip } = await import('./shell/Strip')
 const { useWorkshop } = await import('../store/useWorkshop')
 const { VIEW_DIRS, frameOffset, frameZoom, useBenchView } = await import('./benchAxes')
+const { DOT_MIN_PX, dotRadiusPx, perPixelAt1 } = await import('./handleDots')
+const { minDistanceFor } = await import('./benchReach')
 const BENCH = (await import('./Bench.tsx?raw')).default as string
 const WORKSHOP = (await import('./Workshop.tsx?raw')).default as string
 
@@ -109,11 +111,32 @@ describe('the bench framing (benchAxes frameOffset, frameZoom)', () => {
     expect((900 / n.fullHeight) / zn).toBeCloseTo(2, 10)
   })
   it('is wired: the workshop measures, the bench frames, and handles keep their size on screen', () => {
-    expect(WORKSHOP).toContain('useBenchInsets(root, sheet, pickerOpen, open, view === \'make\')')
+    expect(WORKSHOP).toContain('useBenchInsets(root, sheet, pickerOpen, open, view === \'make\', !!shard)')
     expect(WORKSHOP).toContain('ref={root}')
     expect(BENCH).toContain('<Framer />')
     // A dot or a handle's size divides by the field the camera spans, not the canvas alone.
     expect(BENCH).not.toMatch(/perPixel = 2 \* Math\.tan\(\(cam\.fov \* Math\.PI\) \/ 360\) \/ state\.size\.height/)
     expect(BENCH).toContain('fieldHeight(state.camera as PerspectiveCamera, state.size.height)')
+  })
+})
+
+describe('ADD\'s aim at the closest zoom (review of #66)', () => {
+  it('stays inside its own 1/120 cell at the closest the orbit comes, and keeps its full size at a whole unit', () => {
+    for (const h of [700, 844, 900]) {
+      const d = minDistanceFor(120, 50)
+      const perPixel = d * perPixelAt1(50, h)
+      const cellPx = 1 / 120 / perPixel
+      const r = dotRadiusPx(cellPx, 8)
+      expect(2 * r).toBeLessThan(cellPx)
+      expect(r).toBeGreaterThanOrEqual(DOT_MIN_PX)
+    }
+    // A whole unit from the opening view: the full 8px.
+    expect(dotRadiusPx(1 / (18 * perPixelAt1(50, 844)), 8)).toBe(8)
+    expect(BENCH).toContain("if (tool === 'add') return <GhostDot")
+    expect(BENCH).not.toContain('<sphereGeometry args={[0.1, 12, 12]} />')
+  })
+  it('measures the object with the same self and author it draws with', () => {
+    expect(BENCH).toContain('useResolved(shard ?? null, refs.self, refs.author)')
+    expect(BENCH).toContain('self={benchRefs(shard, me).self}')
   })
 })
