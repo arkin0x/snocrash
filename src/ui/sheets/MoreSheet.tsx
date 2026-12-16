@@ -123,7 +123,7 @@ export function MoreBody(): JSX.Element | null {
         <section className="ws__more-sec" aria-label="Taps">
           <h3 className="ws__more-title">{tool === 'face' ? 'FACE' : 'SELECT'}</h3>
           <div className="ws__more-keys">
-            <button className={`ws__morebtn${invert ? ' is-on' : ''}`} aria-pressed={invert} onClick={() => w().setInvert(!invert)} aria-label="Remove: taps and boxes take points out" title="Taps and boxes take points out instead of adding" {...noCallout}>
+            <button className={`ws__morebtn${invert ? ' is-on' : ''}`} aria-pressed={invert} onClick={() => w().setInvert(!invert)} aria-label="Remove: taps and boxes take points out" title={tool === 'face' ? 'A tap on a face takes its corners out instead of adding' : 'Taps and boxes take points out instead of adding'} {...noCallout}>
               <Eraser size={18} strokeWidth={2} aria-hidden /><span>REMOVE</span>
             </button>
           </div>

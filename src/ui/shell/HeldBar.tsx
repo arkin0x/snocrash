@@ -85,7 +85,7 @@ export function HeldBar({ onMore, moreBadge }: { onMore: () => void; moreBadge: 
         <PaintBucket size={18} strokeWidth={2} aria-hidden /><span>COLOR</span>
       </button>
       <button className="ws__heldbtn ws__heldbtn--danger" disabled={noDelete} onClick={() => { if (faceHeld) w().deleteSelectedFace(); else w().deleteSelected() }} title={faceHeld ? 'Remove the face (Del)' : 'Delete what you hold (Del)'} aria-label={faceHeld ? 'Delete the face' : 'Delete selected'} {...noCallout}>
-        <Trash2 size={18} strokeWidth={2} aria-hidden /><span>DELETE</span><kbd className="ws__key" aria-hidden>DEL</kbd>
+        <Trash2 size={18} strokeWidth={2} aria-hidden /><span>DELETE</span>{!noDelete && <kbd className="ws__key" aria-hidden>DEL</kbd>}
       </button>
       <button className="ws__heldbtn" onClick={onMore} title="Everything rarer: JOINED, CUT, FILL, SUBDIVIDE, the move pad" aria-label="More" {...noCallout}>
         <Ellipsis size={18} strokeWidth={2} aria-hidden /><span>MORE</span>

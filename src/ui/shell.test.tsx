@@ -130,6 +130,9 @@ describe('the popup stack', () => {
 })
 
 describe('rules from the review of #62', () => {
+  it('a drag from any key in a sheet scrolls the sheet (owner item #72)', () => {
+    expect(STYLES).toMatch(/\.workshop :is\(\.ws__sheet-body, \.palettes\.ws__sheet, \.ws__viewmenu\) \* \{ touch-action: pan-y; \}/)
+  })
   it('the feed\'s top bar is only as wide as its key', () => {
     expect(STYLES).toMatch(/\.ws__topbar\.ws__topbar--feed \{ right: auto; \}/)
   })
@@ -143,14 +146,21 @@ describe('rules from the review of #62', () => {
   })
 })
 
-/** The body of every top-level component, by brace matching from its declaration. */
+/**
+ * The body of every top-level component: past its parameter list (matched
+ * parens, so destructured props with their types are skipped), past any
+ * return type, to the "{" that ends the line, then by brace matching.
+ */
 function components(src: string): Array<{ name: string; body: string }> {
   const out: Array<{ name: string; body: string }> = []
   const re = /^(?:export )?function ([A-Z]\w*)\(/gm
   for (let m = re.exec(src); m; m = re.exec(src)) {
-    let i = src.indexOf(') {\n', m.index)
-    // Props written over several lines: the body opens at the first "{" that ends a line at column 0's level.
-    const open = src.indexOf('{\n', i)
+    let k = m.index + m[0].length
+    for (let parens = 1; parens > 0 && k < src.length; k++) {
+      if (src[k] === '(') parens++
+      else if (src[k] === ')') parens--
+    }
+    const open = src.indexOf('{\n', k)
     let depth = 0
     let j = open
     for (; j < src.length; j++) {
@@ -158,12 +168,20 @@ function components(src: string): Array<{ name: string; body: string }> {
       else if (src[j] === '}' && --depth === 0) break
     }
     out.push({ name: m[1], body: src.slice(open, j) })
-    i = j
   }
   return out
 }
 
 describe('hooks', () => {
+  it('finds each component body past its props and return type', () => {
+    const src = 'export function A({ a }: { a: number }): JSX.Element | null {\n  const x = useX()\n  if (!a) return null\n  return <b />\n}\nfunction B(): JSX.Element {\n  if (q) return <i />\n  const y = useY()\n  return <i />\n}\n'
+    const found = components(src)
+    expect(found.map((c) => c.name)).toEqual(['A', 'B'])
+    expect(found[0].body).toContain('useX()')
+    expect(found[0].body).not.toContain('function B')
+    expect(found[1].body).toContain('useY()')
+  })
+
   it('no hook comes after an early return in any shell or sheet component (React #310; no ESLint here)', () => {
     const files = Object.entries(SOURCES)
     expect(files.length).toBeGreaterThan(10)
@@ -171,13 +189,15 @@ describe('hooks', () => {
     for (const [file, raw] of files) {
       const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       for (const { name, body } of components(src)) {
-        const early = body.search(/^ {2}if \([^\n]*\) return\b/m)
+        expect(body.startsWith('{\n'), `${file} ${name} body`).toBe(true)
+        // One line (`if (x) return null`) or a block that returns (`if (x) {` ... `    return`).
+        const early = body.search(/^ {2}if \([^\n]*\) (?:return\b|\{\n(?: {4,}[^\n]*\n)*? {4}return\b)/m)
         if (early < 0) continue
         checked++
         const after = body.slice(early)
         expect(after.match(/\buse[A-Z]\w*\(/)?.[0] ?? null, `${file} ${name}`).toBeNull()
       }
     }
-    expect(checked).toBeGreaterThanOrEqual(4)
+    expect(checked).toBeGreaterThanOrEqual(7)
   })
 })
