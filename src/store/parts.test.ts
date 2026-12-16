@@ -30,7 +30,7 @@ describe('placed objects in the workshop', () => {
     w().setStampMode('object')
     w().placeObject([0, 0, 0])
     expect(cur().parts).toBeUndefined()
-    expect(w().notice).toMatch(/Choose an object/)
+    expect(w().notice).toMatch(/No object is chosen to stamp/)
     w().setStampObject(object(TILE))
     w().turnStamp()
     w().placeObject([2 * T, 0, 0])

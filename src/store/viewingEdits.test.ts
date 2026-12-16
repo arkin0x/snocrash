@@ -228,7 +228,7 @@ describe('editing an object opened from the feed', () => {
       openTheirs()
       w().setStampMode('object')
       w().placeObject([T, 0, T])
-      expect(w().notice).toMatch(/Choose an object/)
+      expect(w().notice).toMatch(/No object is chosen to stamp/)
       nothingAdopted()
     })
 

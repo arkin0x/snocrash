@@ -73,7 +73,7 @@ const kept = { scrollTop: 0, returning: false }
 function choose(o: FeedObject): void {
   const w = useWorkshop.getState()
   const me = useNostr.getState().pubkey
-  if (o.pubkey === me && o.d === w.current()?.id) { useNostr.getState().say('An object cannot place itself. Choose another.'); return }
+  if (o.pubkey === me && o.d === w.current()?.id) { useNostr.getState().say('An object cannot place itself.'); return }
   w.setStampObject({ ref: ['a', `33331:${o.pubkey}:${o.d}`], name: o.shard.name, shard: o.shard })
   w.setPicking(false)
   w.setTool('stamp')

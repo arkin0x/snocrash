@@ -236,6 +236,34 @@ function clipOf(s: ShardModel, selection: number[], partSel: number[] = []): Cli
 }
 
 /**
+ * The seams carried through an edit that takes faces away or adds them
+ * (ONOSENDAI #501).
+ *
+ * Seams are all or none and one per face (sno-core shards, DECK-0003 §1.4a):
+ * a list left a face short or long is dropped from the wire and from the
+ * bench, so one deleted face used to cost every seam on the object, and a
+ * later FILL that brought the lengths level again put each face's neighbour's
+ * color on it. `from[j]` is the face of `before` that face j of `after` was,
+ * or -1 for a face the edit made, which takes the flat average of its
+ * corners, as PASTE does.
+ *
+ * The list goes when no face is left: an empty list is in step with no faces,
+ * and the next FILL would grow it into flat seams nobody chose. It goes too
+ * when it was already out of step, which an older build's deletes left it:
+ * nothing says which face each entry was, every reader already ignores it, so
+ * dropping it changes nothing anyone sees.
+ */
+function seamsFollow(before: ShardModel, after: ShardModel, from: number[]): ShardModel {
+  const { facecolors: _held, ...bare } = after
+  const own = before.facecolors
+  if (!own?.length || own.length !== before.faces.length || after.faces.length === 0) return bare
+  return { ...bare, facecolors: from.map((i, j) => (i >= 0 && own[i] ? [...own[i]] as [number, number, number] : cornerAverage(after, after.faces[j]))) }
+}
+
+/** Faces 0..n-1 of `after` are `before`'s, in order, and the rest are new: FILL's and FACE's shape. */
+const appended = (before: ShardModel, after: ShardModel): number[] => after.faces.map((_, j) => (j < before.faces.length ? j : -1))
+
+/**
  * `model` made yours (REMIX, a first edit of someone's object, a paste): it
  * keeps its carried table (DECK-0003 §1.10) only when you signed the event it
  * came from, as ONOSENDAI's copies do, and never says whose it was read as.
@@ -1256,7 +1284,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       for (const q of [...placed, ...objects]) for (const n of q.at) reach = Math.max(reach, Math.ceil(Math.abs(n) / TICKS_PER_UNIT))
       const extent = whole ? Math.min(MAX_EXTENT, Math.max(s.extent, reach)) : s.extent
       if (placed.some((q) => !validPoint(q.at, extent)) || objects.some((q) => !validPoint(q.at, extent))) {
-        set({ notice: 'Those would land off the grid. Move the level, or grow the grid.' })
+        set({ notice: 'Those would land off the grid.' })
         return null
       }
       return { whole, empty, unit, k, placed, objects, extent }
@@ -1266,7 +1294,6 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     const { empty, unit, k, placed, objects, extent } = got.r
     const base = s.vertices.length
     const firstPart = s.parts?.length ?? 0
-    const many = clip.points.length + clip.parts.length > 1
     // What it puts down is a group of its own (ONOSENDAI, owner 2026-11-23):
     // named after the shard or the group it was copied from, the file it was
     // imported from, or "Paste 1", "Paste 2". In the same edit, so one UNDO
@@ -1303,7 +1330,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (as && empty && clip.faces.length === 0) return { ...next, mode: 'points' }
       // The first faces switch the shard to SOLID, as a stamp's or FILL's do.
       return { ...next, mode: solidIfFirstFaces(m, next).mode }
-    })(), groupName), as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, selected: move ${many ? 'them' : 'it'} into place. New group: ${groupName}.`, null, { ownGroups: true })
+    })(), groupName), as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, held. New group: ${groupName}.`, null, { ownGroups: true })
     // The selection is set here rather than through setSelection, which
     // widens to every vertex sharing a point: pasted exactly, the copy sits
     // on its original and widening would take both, so the nudges could
@@ -1504,7 +1531,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
 
     placeObject: (at, self) => {
       const { stampObject, stampFacing } = get()
-      if (!stampObject) { set({ notice: 'Choose an object to stamp first: tap the slot under OBJECT.' }); return }
+      if (!stampObject) { set({ notice: 'No object is chosen to stamp.' }); return }
       const got = onLive((s) => {
         if (!validPoint(at, s.extent)) return null
         // snocrash knows its own key: an object placing itself is a loop every reader draws as a placeholder (§1.10).
@@ -1513,7 +1540,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         return addPart(s, stampObject.ref, { at: [...at] as P3, turn: [0, (90 * stampFacing) % 360, 0], step: 0 }).shard
       })
       if (!got) return
-      edit(() => got.r, `"${stampObject.name}" placed. It is one object: SELECT it to move, turn or copy it.`)
+      edit(() => got.r, `"${stampObject.name}" placed, as one object.`)
       set({ selection: [], partSel: [], selectedFace: null, facePick: [] })
     },
 
@@ -1523,8 +1550,21 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         if (!validPoint(at, s.extent)) return null
         const res = stamp(s, stampKind, stampSize, stampFacing, at, color, plane)
         if (!res) { set({ notice: 'That stamp could not be placed here.' }); return null }
-        const { mode, notice } = solidIfFirstFaces(s, res.shard)
-        return { shard: { ...res.shard, mode }, notice }
+        // sno-core's stamp keeps the faces it does not cull, in order and on
+        // their own corners, and puts its own after them on corners past the
+        // old ones; it knows nothing of seams, so they are carried here
+        // (ONOSENDAI #501).
+        const base = s.vertices.length
+        let k = 0
+        const from = res.shard.faces.map((f) => {
+          if (f.some((v) => v >= base)) return -1
+          while (k < s.faces.length && !s.faces[k].every((v, n) => v === f[n])) k++
+          // Not found is not expected, but it costs that face its seam, never the stamp.
+          return k < s.faces.length ? k++ : -1
+        })
+        const seamed = seamsFollow(s, res.shard, from)
+        const { mode, notice } = solidIfFirstFaces(s, seamed)
+        return { shard: { ...seamed, mode }, notice }
       })
       if (!got) return
       edit(() => got.r.shard, got.r.notice)
@@ -1916,7 +1956,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         const kept = s.faces.map((_, i) => i).filter((i) => !s.faces[i].some((v) => gone.has(v)))
         const faces = kept.map((i) => s.faces[i].map((v) => remap.get(v) as number) as [number, number, number])
         hint.faceFrom = kept
-        return { ...s, vertices: s.vertices.filter((_, i) => !gone.has(i)), faces }
+        return seamsFollow(s, { ...s, vertices: s.vertices.filter((_, i) => !gone.has(i)), faces }, kept)
       }, null, null, { hint })
       set({ selection: [], partSel: [], selectedFace: null, facePick: [] })
     },
@@ -2009,14 +2049,15 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       const got = onLive((s) => {
         const tris = triangulate(facePick.map((i) => ticksOf(s.vertices[i])))
         notAFace = !tris
-        if (!tris) { set({ notice: 'Those corners do not make a face. Pick them in order around its edge.' }); return null }
+        if (!tris) { set({ notice: 'Those corners do not make a face.' }); return null }
         const have = new Set(s.faces.map((f) => faceKey(s, f)))
         const faces = tris
           .map((t) => [facePick[t[0]], facePick[t[1]], facePick[t[2]]] as [number, number, number])
           .filter((f) => validFace(f, s.vertices.length) && !have.has(faceKey(s, f)))
         nothingNew = !faces.length
         if (!faces.length) return null
-        const next = windAdded({ ...s, faces: [...s.faces, ...faces] }, s.faces.length)
+        const wound = windAdded({ ...s, faces: [...s.faces, ...faces] }, s.faces.length)
+        const next = seamsFollow(s, wound, appended(s, wound))
         return { ...next, mode: solidIfFirstFaces(s, next).mode }
       })
       if (notAFace) return
@@ -2033,7 +2074,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         const firstAt = new Map<string, number>()
         for (const i of selection) { const v = s.vertices[i]; if (v && !firstAt.has(pointKey(ticksOf(v)))) firstAt.set(pointKey(ticksOf(v)), i) }
         const idx = [...firstAt.values()]
-        if (idx.length < 3) { set({ notice: 'Select three or more points to fill.' }); return null }
+        if (idx.length < 3) { set({ notice: 'FILL needs three or more points.' }); return null }
         const faces = facesFor(idx.map((i) => ticksOf(s.vertices[i])))
         if (!faces) { set({ notice: 'Those points do not make a face: they lie on one line.' }); return null }
         const have = new Set(s.faces.map((f) => faceKey(s, f)))
@@ -2041,7 +2082,8 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
           .map((t) => [idx[t[0]], idx[t[1]], idx[t[2]]] as [number, number, number])
           .filter((f) => validFace(f, s.vertices.length) && !have.has(faceKey(s, f)))
         if (!fresh.length) { set({ notice: 'Those faces are already there.' }); return null }
-        const next = windAdded({ ...s, faces: [...s.faces, ...fresh] }, s.faces.length)
+        const wound = windAdded({ ...s, faces: [...s.faces, ...fresh] }, s.faces.length)
+        const next = seamsFollow(s, wound, appended(s, wound))
         return { shard: { ...next, mode: solidIfFirstFaces(s, next).mode }, added: fresh.length, hull: faces.hull, points: idx.length }
       })
       if (!got) return
@@ -2066,7 +2108,11 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       get().setSelection([...res.corners, ...res.added])
     },
 
-    removeFace: (index) => edit((s) => (s.faces[index] ? { ...s, faces: s.faces.filter((_, i) => i !== index) } : null)),
+    removeFace: (index) => edit((s) => {
+      if (!s.faces[index]) return null
+      const kept = s.faces.map((_, i) => i).filter((i) => i !== index)
+      return seamsFollow(s, { ...s, faces: kept.map((i) => s.faces[i]) }, kept)
+    }),
 
     // Everything drawn goes, placements included (their refs with them); undo brings it back.
     clearShard: () => { edit((s) => { const { refs: _r, parts: _p, facecolors: _f, ...rest } = s; return { ...rest, vertices: [], faces: [] } }); set({ selection: [], partSel: [], selectedFace: null, facePick: [] }) },
@@ -2186,8 +2232,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         p.vertices.forEach((_, i) => { if (!gone.has(i)) remap.set(i, remap.size) })
         const kept = p.faces.map((_, i) => i).filter((i) => !own.has(i) && !p.faces[i].some((v) => gone.has(v)))
         const faces = kept.map((i) => p.faces[i].map((v) => remap.get(v) as number) as [number, number, number])
-        const seams = p.facecolors && p.facecolors.length === p.faces.length ? p.facecolors : null
-        const after: ShardModel = { ...p, vertices: gone.size ? p.vertices.filter((_, i) => !gone.has(i)) : p.vertices, faces, facecolors: seams && faces.length ? kept.map((i) => seams[i]) : undefined }
+        const after = seamsFollow(p, { ...p, vertices: gone.size ? p.vertices.filter((_, i) => !gone.has(i)) : p.vertices, faces }, kept)
         return withGroups(after, remapGroups(before, after, groupsOf(before).filter((x) => x.id !== id), { ...hint, faceFrom: kept }))
       }, `${g.name} deleted, with everything it held. UNDO brings it back.`, null, { ownGroups: true })
       if (done) set({ selection: [], partSel: [], selectedFace: null, facePick: [], hiddenGroups: get().hiddenGroups.filter((k) => k !== groupKey(s.id, id)) })
