@@ -28,7 +28,7 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AdditiveBlending, BufferGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Line, LineBasicMaterial, Matrix4, MeshBasicMaterial, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
+import { AdditiveBlending, BufferGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Line, LineBasicMaterial, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry, Vector3 } from 'three'
 import { partMatrix } from 'sno-core/parts'
 import { animOf, hasAnim } from 'sno-core/anim'
 import type { ClockReading } from 'sno-core/animClock'
@@ -38,10 +38,11 @@ import { useAnimPreview } from '../store/animPreview'
 import { useNostr } from '../store/useNostr'
 import { ACCENT, BG, WARN } from '../lib/palette'
 import { glowTexture } from '../lib/glow'
-import { GRID_HALF, TICKS_PER_UNIT, centroid, pointKey, rgbToHex, ticksOf, toRender } from 'sno-core/shards'
+import { GRID_HALF, TICKS_PER_UNIT, centroid, pointKey, rgbToHex, ticksOf, toRender, type Ref } from 'sno-core/shards'
 import { BenchGrid } from './benchGrid'
-import { BASE_FAR, BASE_NEAR, clipPlanes, gridSphere, nextMaxDistance, reachFor, reachRadius } from './benchReach'
-import { benchAxes, benchPose, nudgeFor, orbitOffset, planeAfter, sameAxes, setOrbitSink, useBenchView, type NudgeName } from './benchAxes'
+import { BASE_FAR, BASE_NEAR, clipPlanes, fitDistance, gridReach, gridSphere, minDistanceFor, nextMaxDistance, nextMinDistance, reachFor, reachRadius, shardSphere, type Sphere } from './benchReach'
+import { VIEW_DIRS, benchAxes, benchPose, frameOffset, frameZoom, nudgeFor, orbitOffset, planeAfter, sameAxes, setOrbitSink, useBenchView, type NudgeName } from './benchAxes'
+import { useResolved } from '../lib/parts'
 import { landing, preview, type WorkPlane } from 'sno-core/stamps'
 import { ShardMesh, faceOfHit } from '../scene/ShardMesh'
 import { OVERLAY_ORDER } from '../scene/shardFaces'
@@ -49,7 +50,7 @@ import { ShardLights } from '../scene/shardLight'
 import { hiddenIn, nextSelection, useWorkshop, type Tool } from '../store/useWorkshop'
 import { hiddenSets, hiddenView } from '../lib/shardGroups'
 import { Hold, noteGesture, tapSlop } from './deadZone'
-import { HandleDots, dotCapacity } from './handleDots'
+import { HandleDots, dotCapacity, dotRadiusPx, perPixelAt1 } from './handleDots'
 import { toolForKey } from './shell/Dock'
 import { EYE_LABEL_OPACITY, EYE_LABEL_PX, eyeLabel, eyeMark, eyeMarkShown } from './eyeMark'
 
@@ -257,19 +258,41 @@ function Ghost(): JSX.Element | null {
       </group>
     )
   }
-  if (tool === 'add') {
-    return (
-      <mesh position={UP(aim)} renderOrder={OVERLAY_ORDER}>
-        <sphereGeometry args={[0.1, 12, 12]} />
-        <meshBasicMaterial color={rgbToHex(color)} transparent opacity={0.5} toneMapped={false} depthWrite={false} />
-      </mesh>
-    )
-  }
+  if (tool === 'add') return <GhostDot at={UP(aim)} color={rgbToHex(color)} />
   if (!model) return null
   return (
     <group position={UP(landing(kind, size, facing, aim, extent, plane))}>
       <ShardMesh shard={model} ghost />
     </group>
+  )
+}
+
+/**
+ * ADD's aim: the point the next tap makes, drawn faint where it lands. Sized
+ * on screen like a handle, a quarter of one division cell round between
+ * DOT_MIN_PX and GHOST_R (handleDots dotRadiusPx). It was a ball 0.1 units
+ * round in the world, twelve 1/120 cells, which close in at that division
+ * filled the screen (ONOSENDAI, arkinox 2026-11-29; review of #66). Now at
+ * 1/120 it sits inside its own cell, and at a whole unit it is a little
+ * bigger than a selected point, so the aim reads as the aim.
+ */
+const GHOST_R = 8
+function GhostDot({ at, color }: { at: [number, number, number]; color: string }): JSX.Element {
+  const ref = useRef<Mesh>(null)
+  const division = useWorkshop((s) => s.division)
+  useFrame((state) => {
+    const m = ref.current
+    if (!m) return
+    const cam = state.camera as PerspectiveCamera
+    // World units per CSS pixel where the aim is, then the radius that holds its pixels there.
+    const perPixel = Math.max(1e-5, cam.position.distanceTo(m.position) * perPixelAt1(cam.fov, fieldHeight(cam, state.size.height)))
+    m.scale.setScalar(perPixel * dotRadiusPx(1 / division / perPixel, GHOST_R))
+  })
+  return (
+    <mesh ref={ref} position={at} renderOrder={OVERLAY_ORDER} scale={1e-5}>
+      <sphereGeometry args={[1, 12, 12]} />
+      <meshBasicMaterial color={color} transparent opacity={0.5} toneMapped={false} depthWrite={false} />
+    </mesh>
   )
 }
 
@@ -319,7 +342,7 @@ function ScreenScale({ position, children }: { position: [number, number, number
     const g = ref.current
     if (!g) return
     const cam = state.camera as PerspectiveCamera
-    const perPixel = 2 * Math.tan((cam.fov * Math.PI) / 360) / state.size.height
+    const perPixel = 2 * Math.tan((cam.fov * Math.PI) / 360) / fieldHeight(cam, state.size.height)
     g.scale.setScalar(Math.max(1e-5, cam.position.distanceTo(g.position) * perPixel))
   })
   return <group ref={ref} position={position}>{children}</group>
@@ -387,7 +410,7 @@ function Handles(): JSX.Element | null {
       return { at: UP(ticksOf(v)), radiusPx: isSel || picked ? DOT_ON_R : DOT_R, color: isSel ? WARN : picked ? ACCENT : rgbToHex(v.c) }
     }))
   }, [dots, groups, shard, chosen, facePick])
-  useFrame((state) => { dots.update(state.camera as PerspectiveCamera, state.size.height) })
+  useFrame((state) => { dots.update(state.camera as PerspectiveCamera, fieldHeight(state.camera as PerspectiveCamera, state.size.height)) })
   if (!shard) return null
   // A moving object (VIEW, or the MOTION preview) is drawn where its motion
   // has it: handles at its rest pose would hang in the air beside it. Under
@@ -750,14 +773,36 @@ function Keys(): null {
  * Sends the camera home on request (the default oblique view, the target kept),
  * and shares its orientation with the compass every frame.
  */
-function ViewDriver(): null {
+function ViewDriver({ sphere }: { sphere: { current: Sphere | null } }): null {
   const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
   const controls = useThree((s) => s.controls) as unknown as { target: Vector3; update: () => void } | null
   const request = useBenchView((s) => s.request)
   useFrame(() => { benchPose.copy(camera.quaternion) })
   useEffect(() => {
     if (!request || !controls) return
-    camera.position.copy(controls.target).add(new Vector3(HOME[0], HOME[1], HOME[2]))
+    const cam = camera as PerspectiveCamera
+    if (request.kind === 'fit') {
+      // The whole object, from the way the camera faces now: aimed at the
+      // middle of what it draws, as far back as that needs.
+      const s = sphere.current
+      const dir = camera.position.clone().sub(controls.target)
+      if (dir.lengthSq() === 0) dir.set(HOME[0], HOME[1], HOME[2])
+      if (s) controls.target.set(s.center[0], s.center[1], s.center[2])
+      dir.setLength(Math.max(minDistanceFor(useWorkshop.getState().division, cam.fov), fitDistance(s ? s.radius : reachRadius(null, controls.target), cam.fov, canvasAspect(size))))
+      camera.position.copy(controls.target).add(dir)
+      controls.update()
+      return
+    }
+    // HOME is the opening view's direction, at its distance or farther: as far
+    // as the whole object needs to fit from the target (benchReach.ts), so a
+    // big object sent home is seen whole rather than from inside it. TOP,
+    // FRONT and SIDE take the same distance down their own axis.
+    const home = new Vector3(HOME[0], HOME[1], HOME[2])
+    const length = Math.max(home.length(), fitDistance(reachRadius(sphere.current, controls.target), cam.fov, canvasAspect(size)))
+    const dir = request.kind === 'home' ? home : new Vector3(...VIEW_DIRS[request.kind])
+    dir.setLength(length)
+    camera.position.copy(controls.target).add(dir)
     controls.update()
   }, [request]) // eslint-disable-line react-hooks/exhaustive-deps
   // The orbit ball (Workshop OrbitSphere) turns the camera about the controls'
@@ -866,27 +911,124 @@ function PathMarks({ show }: { show: boolean }): JSX.Element | null {
 }
 
 /**
- * The orbit's reach and the camera's depth for the grid on the bench
- * (benchReach.ts). GRID SIZE runs to 4,096 units (DECK-0003 §1.8), so each
- * frame sets how far the controls may pull back to see the whole grid from
- * where they aim, pulls the far plane out past it, and the near plane out
- * with the distance. A small grid keeps the 60 and the planes the bench
- * always had.
+ * The canvas height the camera's field of view spans, in CSS pixels: the
+ * canvas's own, or the taller virtual view Framer frames the object in.
+ * What keeps a handle or a dot its size on screen divides by this.
  */
-function Reach(): null {
-  const extent = useWorkshop((s) => s.current()?.extent ?? GRID_HALF)
+function fieldHeight(camera: PerspectiveCamera, height: number): number {
+  const v = camera.view
+  return (v && v.enabled && v.height > 0 ? v.fullHeight * (height / v.height) : height) * camera.zoom
+}
+
+/**
+ * The canvas's own shape. The camera's aspect is the virtual view's while
+ * Framer offsets it, which is not what fits an object on the screen.
+ */
+function canvasAspect(size: { width: number; height: number }): number {
+  return size.height > 0 ? size.width / size.height : 1
+}
+
+/** How far the framing moves toward where it is going, per frame. */
+const FRAME_EASE = 0.25
+
+/**
+ * Frames the object into the part of the bench nothing covers (ONOSENDAI's
+ * Framer, workshop redesign phase 1): the top bar above, the strip and dock
+ * below, a sheet risen over them, or a sheet standing as a column at the
+ * right. The canvas stays the whole screen, so nothing under a finger moves
+ * or resizes; the camera's view offset (benchAxes frameOffset) puts the
+ * middle of its picture in the middle of the uncovered part, eased there over
+ * a few frames, and the camera's zoom keeps the scale (frameZoom): as it
+ * always was at rest, smaller by the share a sheet takes. Both are part of
+ * the projection, so taps, the box and the handles all read them as they
+ * read the camera.
+ */
+function Framer(): null {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const size = useThree((s) => s.size)
+  const invalidate = useThree((s) => s.invalidate)
+  const now = useRef({ top: 0, bottom: 0, rest: 0, right: 0 })
+  const applied = useRef('')
+  useEffect(() => useBenchView.subscribe((s, prev) => { if (s.insets !== prev.insets) invalidate() }), [invalidate])
+  useEffect(() => () => { camera.clearViewOffset(); camera.zoom = 1; camera.updateProjectionMatrix() }, [camera])
+  useFrame(() => {
+    const goal = useBenchView.getState().insets
+    const n = now.current
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const ease = (a: number, b: number): number => (still || Math.abs(b - a) < 0.5 ? b : a + (b - a) * FRAME_EASE)
+    n.top = ease(n.top, goal.top)
+    n.bottom = ease(n.bottom, goal.bottom)
+    n.rest = goal.rest ?? goal.bottom
+    n.right = ease(n.right, goal.right ?? 0)
+    const o = frameOffset(size.width, size.height, n)
+    const zoom = frameZoom(size.height, o ? o.fullHeight : size.height, n, size.width)
+    // The aspect is in the key because R3F puts its own back on a resize.
+    const keyOf = (): string => `${o ? `${o.fullWidth}:${o.fullHeight}:${o.x}:${o.y}` : 'none'}:${zoom.toFixed(4)}:${camera.aspect}`
+    if (keyOf() !== applied.current) {
+      camera.zoom = zoom
+      if (o) camera.setViewOffset(o.fullWidth, o.fullHeight, o.x, o.y, o.width, o.height)
+      else {
+        camera.clearViewOffset()
+        camera.aspect = canvasAspect(size)
+        camera.updateProjectionMatrix()
+      }
+      applied.current = keyOf()
+    }
+    if (n.top !== goal.top || n.bottom !== goal.bottom || n.right !== (goal.right ?? 0)) invalidate()
+  })
+  return null
+}
+
+/**
+ * How the bench resolves the object's placed objects (lib/parts useResolved),
+ * one rule for what draws them (ShardMesh) and what measures them (Reach):
+ * `self` is your own address for the object, so a placement of itself is seen
+ * as a loop; `author` is whose objects table counts, the signer's for an
+ * object viewed from the feed and yours for one of yours (a copy here carries
+ * yours only: useWorkshop asYours).
+ */
+function benchRefs(shard: { id: string; author?: string | null } | null, me: string | null): { self: Ref | undefined; author: string | null } {
+  return { self: me && shard ? ['a', `33331:${me}:${shard.id}`] : undefined, author: shard?.author ?? me ?? null }
+}
+
+/**
+ * The orbit's reach and the camera's depth for the object on the bench
+ * (benchReach.ts). The sphere round everything the object draws, its placed
+ * objects resolved as ShardMesh resolves them, is measured when the object or
+ * what it places changes; each frame then sets how far the controls may pull
+ * back to see it whole from where they aim, as well as the whole grid (GRID
+ * SIZE runs to 4,096 units, DECK-0003 §1.8), and pulls the far plane out past
+ * both and the near plane out with the distance. How close the controls may
+ * come follows the snap, so a 1/120 cell is big enough to aim at
+ * (minDistanceFor). A small object and grid keep the 60 and the planes the
+ * bench always had. VIEW's FIT and HOME read the same sphere.
+ */
+function Reach({ sphere }: { sphere: { current: Sphere | null } }): null {
+  const shard = useWorkshop((s) => s.current())
+  const size = useThree((s) => s.size)
+  // Resolved as the bench draws it (benchRefs), so FIT and HOME frame what is on screen (review of #66).
+  const me = useNostr((s) => s.pubkey)
+  const refs = benchRefs(shard ?? null, me)
+  const resolved = useResolved(shard ?? null, refs.self, refs.author)
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const controls = useThree((s) => s.controls) as unknown as { target: Vector3; maxDistance: number; minDistance: number } | null
+  const invalidate = useThree((s) => s.invalidate)
+  const division = useWorkshop((s) => s.division)
+  const measured = useMemo(() => (shard ? shardSphere(shard, resolved) : null), [shard, resolved])
+  useLayoutEffect(() => { sphere.current = measured; invalidate() }, [sphere, measured, invalidate])
+  const extent = shard?.extent ?? GRID_HALF
   const plane = useWorkshop((s) => s.plane)
   const level = useWorkshop((s) => s.level)
-  const camera = useThree((s) => s.camera) as PerspectiveCamera
-  const controls = useThree((s) => s.controls) as unknown as { target: Vector3; maxDistance: number } | null
-  const sphere = useMemo(() => gridSphere(extent, plane, U(level)), [extent, plane, level])
-  useFrame((state) => {
+  const grid = useMemo(() => gridSphere(extent, plane, U(level)), [extent, plane, level])
+  useFrame(() => {
     if (!controls) return
     const distance = camera.position.distanceTo(controls.target)
-    const r = reachRadius(sphere, controls.target)
-    const aspect = state.size.height > 0 ? state.size.width / state.size.height : 1
-    controls.maxDistance = nextMaxDistance(reachFor(r, camera.fov, aspect), distance)
-    const { near, far } = clipPlanes(distance, r)
+    const r = reachRadius(sphere.current, controls.target)
+    const g = reachRadius(grid, controls.target)
+    const aspect = canvasAspect(size)
+    controls.maxDistance = nextMaxDistance(Math.max(reachFor(r, camera.fov, aspect), gridReach(g, camera.fov, aspect)), distance)
+    controls.minDistance = nextMinDistance(minDistanceFor(division, camera.fov), distance)
+    const { near, far } = clipPlanes(distance, Math.max(r, g))
     // Only on a real change: a still bench must not rebuild its projection every frame.
     if (Math.abs(near - camera.near) > camera.near * 0.05 || Math.abs(far - camera.far) > camera.far * 0.05) {
       camera.near = near
@@ -907,6 +1049,8 @@ function BenchImpl(): JSX.Element {
   const showAvatar = useWorkshop((s) => s.showAvatar)
   const partSel = useWorkshop((s) => s.partSel)
   const me = useNostr((s) => s.pubkey)
+  // The sphere round what the bench draws: Reach measures it, VIEW's FIT and HOME read it.
+  const sphere = useRef<Sphere | null>(null)
   // GROUPS' HIDE: the bench draws the shard without the hidden groups, and a
   // tap on what it draws still names the shard's own face or object. LOOK
   // shows the shard as the world will: every group drawn.
@@ -961,18 +1105,19 @@ function BenchImpl(): JSX.Element {
       {/* One finger or left drag orbits, except in SELECT where that drag is
           the marquee's and the orbit ball turns the view (arkinox,
           2026-10-10). Two fingers, or the right button, pan the view in the
-          screen plane; pinch or the wheel dollies, in to 0.6 of a gibson so a
-          fifth-gibson step fills a good share of a phone's screen. These are
-          the controls' own bindings. How far out it may go is Reach's: no
-          prop here, or every re-render of the bench would put it back. */}
-      <OrbitControls makeDefault enablePan screenSpacePanning panSpeed={0.9} enableRotate={tool !== 'select'} minDistance={0.6} dampingFactor={0.12} />
-      <Reach />
+          screen plane; pinch or the wheel dollies. These are the controls' own
+          bindings. How far out and how close in it may go is Reach's (close
+          enough for the snap: a 1/120 cell big enough to aim at): no prop
+          here, or every re-render of the bench would put it back. */}
+      <OrbitControls makeDefault enablePan screenSpacePanning panSpeed={0.9} enableRotate={tool !== 'select'} dampingFactor={0.12} />
+      <Reach sphere={sphere} />
+      <Framer />
       <OrbitHold />
       <Marquee />
       <Aim />
       <Keys />
       <AxesReporter />
-      <ViewDriver />
+      <ViewDriver sphere={sphere} />
       {/* Axes, in the compass's colors, so X is red here and out there. */}
       <BenchAxes reach={extent + 1} />
       <Grid />
@@ -987,10 +1132,8 @@ function BenchImpl(): JSX.Element {
           onFaceClick={tool === 'face' ? onFace : undefined}
           onPartClick={tool === 'view' || tool === 'select' || tool === 'face' ? onPart : undefined}
           selectedParts={drawnSel}
-          self={me ? ['a', `33331:${me}:${shard.id}`] : undefined}
-          // Whose table counts: the signer's for an object viewed from the feed;
-          // yours for one of yours (a copy here carries yours only: useWorkshop asYours).
-          author={shard.author ?? me ?? null}
+          self={benchRefs(shard, me).self}
+          author={benchRefs(shard, me).author}
         />
         </AnimClock.Provider>
       )}

@@ -35,6 +35,26 @@ export interface Dot {
   color: string
 }
 
+/**
+ * A dot's share of one division cell on screen, and the fewest pixels of
+ * radius it keeps (ONOSENDAI; arkinox, 2026-11-29: "it should scale
+ * appropriately to the division and zoom"). A dot a quarter of a cell round
+ * sits inside its cell with room on every side, so the snap points beside it
+ * stay apart on screen; three pixels is the least that still reads as a dot.
+ */
+export const DOT_CELL_SHARE = 0.25
+export const DOT_MIN_PX = 3
+
+/**
+ * A dot's radius in CSS pixels where one division cell spans `cellPx` on
+ * screen: a quarter of the cell, never more than `maxPx` (its full size) and
+ * never under DOT_MIN_PX. With no division to fit (an infinite cell), its full
+ * size. Pure.
+ */
+export function dotRadiusPx(cellPx: number, maxPx: number): number {
+  return Math.min(maxPx, Math.max(DOT_MIN_PX, DOT_CELL_SHARE * cellPx))
+}
+
 /** World units per CSS pixel at distance 1 for a perspective camera, on a canvas `heightPx` tall. */
 export function perPixelAt1(fovDeg: number, heightPx: number): number {
   return (2 * Math.tan((fovDeg * Math.PI) / 360)) / heightPx

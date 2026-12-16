@@ -3,8 +3,8 @@
  * bar: the compass in a ball. Drag it to orbit the view, on any tool; tap it
  * for the view menu: HOME, the grid's quarter turns and RESET, the snap, and
  * the avatar ghost. ONOSENDAI's view ball (workshop/shell/ViewBall.tsx),
- * ported 2026-12-15. This bench has one view to ask for so far, HOME; FIT,
- * TOP, FRONT and SIDE come with the bench's own port.
+ * ported 2026-12-15; FIT, TOP, FRONT and SIDE with the bench's views,
+ * 2026-12-16.
  */
 
 import { DIVISIONS } from 'sno-core/shards'
@@ -14,8 +14,17 @@ import { OrbitSphere } from '../OrbitSphere'
 import { Field, Switch } from '../Switch'
 import { noCallout } from '../../hooks/useRepeatable'
 import { useWorkshop } from '../../store/useWorkshop'
-import { benchPose, orbitBy, planeAfter, requestView, useBenchView } from '../benchAxes'
+import { benchPose, orbitBy, planeAfter, requestView, useBenchView, type ViewKind } from '../benchAxes'
 import { stepDivision } from '../divisions'
+
+/** The views the menu asks the bench for (benchAxes ViewKind). */
+const VIEWS: Array<{ kind: ViewKind; label: string; title: string }> = [
+  { kind: 'home', label: 'HOME', title: 'The view the bench opens on' },
+  { kind: 'fit', label: 'FIT', title: 'The whole object in view, from where you look' },
+  { kind: 'top', label: 'TOP', title: 'Straight down' },
+  { kind: 'front', label: 'FRONT', title: 'Straight on, along Z' },
+  { kind: 'side', label: 'SIDE', title: 'From the side, along X' },
+]
 
 /**
  * The grid's quarter turns: up and down tip it about the screen's horizontal,
@@ -40,6 +49,7 @@ function GridPad(): JSX.Element {
   )
 }
 
+/** The views menu under the ball. A view picked puts it away, so the view is seen. */
 function ViewMenu({ onClose }: { onClose: () => void }): JSX.Element {
   const division = useWorkshop((s) => s.division)
   const showAvatar = useWorkshop((s) => s.showAvatar)
@@ -47,7 +57,9 @@ function ViewMenu({ onClose }: { onClose: () => void }): JSX.Element {
   return (
     <div className="ws__viewmenu" role="group" aria-label="Views">
       <div className="ws__viewmenu-views" role="group" aria-label="View">
-        <button className="ws__viewmenu-btn" title="The view the bench opens on" onClick={() => { requestView({ kind: 'home' }); onClose() }}>HOME</button>
+        {VIEWS.map((v) => (
+          <button key={v.kind} className="ws__viewmenu-btn" title={v.title} onClick={() => { requestView({ kind: v.kind }); onClose() }}>{v.label}</button>
+        ))}
       </div>
       <GridPad />
       <div className="ws__viewmenu-row" role="group" aria-label="Snap">
