@@ -52,6 +52,7 @@ import { Sheet } from './shell/Sheet'
 import { Strip } from './shell/Strip'
 import { TopBar, WayOut } from './shell/TopBar'
 import { ViewBall } from './shell/ViewBall'
+import { MoveHandles } from './shell/MoveHandles'
 import { AREA_LABEL, AREA_REGION, isArea, type Area, type SheetKind } from './sheets/areas'
 import { AvatarBody } from './sheets/AvatarSheet'
 import { GridBody } from './sheets/GridSheet'
@@ -436,6 +437,8 @@ export function Workshop(): JSX.Element | null {
         )}
       {making && <Rail groupsOpen={sheet === 'groups'} onGroups={() => toggle('groups')} />}
       {making && <ViewBall open={viewOpen} onToggle={toggleView} onClose={() => setViewOpen(false)} />}
+      {/* The move handles, on what is held, in any tool but LOOK. */}
+      {making && <MoveHandles />}
 
       {making && (
         <div className="ws__bottom">

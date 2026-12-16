@@ -41,3 +41,17 @@ export function withOpacity<T extends ShardModel>(s: T, percent: number): T {
   const p = Math.round(percent)
   return Number.isFinite(p) && p < 100 ? { ...base, opacity: Math.max(0, p) } : base
 }
+
+/**
+ * The undo history after a drag (the move handles; ONOSENDAI's OPACITY
+ * slider too), as one edit would have left it: the history from before the
+ * drag with the shard from before the drag on top. Every step the drag passed
+ * was an edit of its own (useWorkshop edit), so `now` is that history with
+ * one entry per step, at most the store's cap long; this keeps the cap, so a
+ * drag at a full history drops the oldest entry, as one edit does.
+ */
+export function dragHistory<T>(before: readonly T[], shard: T, now: readonly T[]): T[] {
+  const past = [...before, shard]
+  if (past.length > Math.max(now.length, before.length)) past.shift()
+  return past
+}

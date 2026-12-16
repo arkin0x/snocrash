@@ -56,3 +56,17 @@ describe('setting an opacity (withOpacity)', () => {
     expect(withOpacity(old, 60).extra).toEqual({ sheen: 2 })
   })
 })
+
+describe('dragHistory (ONOSENDAI, for the move handles)', () => {
+  it('leaves the history of one edit after a drag of many', async () => {
+    const { dragHistory } = await import('./opacityStep')
+    // Under the cap: what was there, then the shard before the drag.
+    expect(dragHistory(['a', 'b'], 'S', ['a', 'b', 'S', 's1', 's2'])).toEqual(['a', 'b', 'S'])
+    // A one-step drag is already one edit.
+    expect(dragHistory(['a'], 'S', ['a', 'S'])).toEqual(['a', 'S'])
+    // At the cap (4 here), the oldest goes, as one edit at a full history does.
+    expect(dragHistory(['a', 'b', 'c', 'd'], 'S', ['d', 'S', 's1', 's2'])).toEqual(['b', 'c', 'd', 'S'])
+    // A drag longer than the whole history still ends as one edit.
+    expect(dragHistory(['a', 'b', 'c', 'd'], 'S', ['s1', 's2', 's3', 's4'])).toEqual(['b', 'c', 'd', 'S'])
+  })
+})

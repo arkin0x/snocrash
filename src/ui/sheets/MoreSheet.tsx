@@ -36,7 +36,7 @@ function MovePad(): JSX.Element {
   // Scroll-safe: the sheet scrolls, and a scroll that starts on the pad must not move what is held.
   const bind = useRepeatable({ scrollSafe: true })
   const w = useWorkshop.getState
-  const move = (name: NudgeName) => () => { const n = nudgeFor(useBenchView.getState().axes, name); w().moveSelected(n.axis, n.delta * w().step()) }
+  const move = (name: NudgeName) => () => { const n = nudgeFor(useBenchView.getState().axes, name); w().moveSelected(n.axis, n.delta * w().moveStep(n.axis)) }
   return (
     <div className="ws__morepad" role="group" aria-label="Move the selected points">
       {NUDGES.map((a) => {

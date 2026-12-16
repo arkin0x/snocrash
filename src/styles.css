@@ -3101,7 +3101,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 @property --chamfer { syntax: '<length-percentage>'; inherits: false; initial-value: 8px; }
 @property --border-w { syntax: '<length>'; inherits: false; initial-value: 1px; }
 @property --border-c { syntax: '<color>'; inherits: false; initial-value: rgba(0, 229, 255, 0.45); }
-:where(.ws-cut, .ws__groups-mark) {
+:where(.ws-cut, .ws__groups-mark, .ws__handle-hub.ws__bysize) {
   --chamfer: 8px;
   --border-w: 1px;
   --border-c: rgba(0, 229, 255, 0.45);
@@ -3109,7 +3109,7 @@ button:disabled { opacity: 0.35; cursor: default; }
   position: relative;
   clip-path: polygon(var(--chamfer, 8px) 0, 100% 0, 100% calc(100% - var(--chamfer, 8px)), calc(100% - var(--chamfer, 8px)) 100%, 0 100%, 0 var(--chamfer, 8px));
 }
-:where(.ws-cut, .ws__groups-mark)::before {
+:where(.ws-cut, .ws__groups-mark, .ws__handle-hub.ws__bysize)::before {
   --chamfer: inherit;
   --border-w: inherit;
   --border-c: inherit;
@@ -3332,3 +3332,90 @@ button:disabled { opacity: 0.35; cursor: default; }
 /* A confirmation's lines, one to a line (DELETE CONTENTS). */
 .modal__line { display: block; }
 .modal__line + .modal__line { margin-top: 6px; }
+
+/* ---------- MOVE HANDLES and BY SIZE (ui/shell/MoveHandles.tsx; ONOSENDAI styles.css, ported 2026-12-16) ---------- */
+/* The move handles: over the bench, positioned by the bench's report. */
+.ws__handles { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.ws__handles[hidden] { display: none; }
+.ws__handles-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ws__handle-line { stroke-width: 3; stroke-linecap: round; }
+.ws__handle-line--x { stroke: #ff4444; }
+.ws__handle-line--y { stroke: #44ff44; }
+.ws__handle-line--z { stroke: #4488ff; }
+.ws__handle-hub { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--warn); border: 2px solid #05070d; }
+.ws__handle {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg);
+  background: rgba(6, 14, 22, 0.78);
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws__handle:active { cursor: grabbing; }
+.ws__handle--x { color: #ff6b6b; }
+.ws__handle--y { color: #5cff7a; }
+.ws__handle--z { color: #6aa3ff; }
+
+/* BY SIZE (shell/MoveHandles.tsx; owner, 2026-11-23): the move handles' switch,
+   a chip floating beside the held middle (owner, 2026-11-29: up and left of
+   it, so the point it moves is not hidden under it), 84 by 44, moved to
+   another corner near the view's edges or a knob (bySizeBox). The top-left and bottom-right corners cut, drawn in two layers: the chip is
+   the line, its ::before the fill, so the cut corners are outlined too. Off:
+   dark, the held orange line, white words. On: the accent fill of every lit
+   chip, dark words. The same size and the same two lines either way. */
+.ws__handle-hub.ws__bysize {
+  --bysize-cut: 8px;
+  /* Placed by its top left corner beside the point, never on it (shell/MoveHandles bySizeBox). */
+  left: 0;
+  top: 0;
+  width: 84px;
+  height: 44px;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  isolation: isolate;
+  font-family: inherit;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  /* The house chamfer (the GROUPS block above: .ws-cut): the fill over the line's colour, as the two layers had it. */
+  --chamfer: var(--bysize-cut);
+  --border-w: 2px;
+  --border-c: rgba(255, 176, 32, 0.85);
+  background: linear-gradient(rgba(6, 14, 22, 0.88), rgba(6, 14, 22, 0.88)), linear-gradient(var(--border-c), var(--border-c));
+  border: 0;
+  border-radius: 0;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws__handle-hub.ws__bysize.is-on { color: var(--ws-ink); text-shadow: none; --border-c: var(--accent); background: var(--accent); }
+.ws__handle-hub.ws__bysize:focus-visible { outline: none; --border-c: #fff; }
+.ws__bysize-top { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; white-space: nowrap; }
+.ws__bysize-top > svg { flex: none; }
+.ws__bysize-top b { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; }
+.ws__bysize-step { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.82); }
+.ws__bysize.is-on .ws__bysize-step { color: var(--ws-ink); font-weight: 700; }
+/* The printed X in the top line, not in a corner, where there is a keyboard. */
+@media (min-width: 900px) and (min-height: 521px) and (hover: hover) {
+  .ws__key.ws__bysize-key { display: inline; position: static; color: inherit; opacity: 0.7; }
+}

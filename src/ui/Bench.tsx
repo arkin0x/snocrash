@@ -41,8 +41,9 @@ import { glowTexture } from '../lib/glow'
 import { GRID_HALF, TICKS_PER_UNIT, centroid, pointKey, rgbToHex, ticksOf, toRender, type Ref } from 'sno-core/shards'
 import { BenchGrid } from './benchGrid'
 import { BASE_FAR, BASE_NEAR, clipPlanes, fitDistance, gridReach, gridSphere, minDistanceFor, nextMaxDistance, nextMinDistance, reachFor, reachRadius, shardSphere, type Sphere } from './benchReach'
-import { VIEW_DIRS, benchAxes, benchPose, frameOffset, frameZoom, nudgeFor, orbitOffset, planeAfter, sameAxes, setOrbitSink, useBenchView, type NudgeName } from './benchAxes'
+import { VIEW_DIRS, benchAxes, benchPose, frameOffset, frameZoom, nudgeFor, orbitOffset, reportHandles, planeAfter, sameAxes, setOrbitSink, useBenchView, type NudgeName } from './benchAxes'
 import { useResolved } from '../lib/parts'
+import { useBenchResolved } from '../store/heldSize'
 import { landing, preview, type WorkPlane } from 'sno-core/stamps'
 import { ShardMesh, faceOfHit } from '../scene/ShardMesh'
 import { OVERLAY_ORDER } from '../scene/shardFaces'
@@ -719,7 +720,7 @@ function Marquee(): null {
 }
 
 /** Keyboard on the bench: undo, tools, nudge, fill, delete, level, turn. Escape is Workshop's (escape.ts). */
-function Keys(): null {
+export function Keys(): null {
   const camera = useThree((s) => s.camera)
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -747,12 +748,15 @@ function Keys(): null {
         ArrowUp: 'up', ArrowDown: 'down', KeyW: 'up', KeyS: 'down',
         KeyR: 'away', KeyF: 'toward',
       }
-      if (nudge[e.code]) { e.preventDefault(); const n = nudgeFor(benchAxes(camera), nudge[e.code]); w.moveSelected(n.axis, n.delta * w.step()); return }
+      // BY SIZE steps what is held by its own size on that axis (moveStep).
+      if (nudge[e.code]) { e.preventDefault(); const n = nudgeFor(benchAxes(camera), nudge[e.code]); w.moveSelected(n.axis, n.delta * w.moveStep(n.axis)); return }
       if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); if (w.selectedFace !== null) w.deleteSelectedFace(); else w.deleteSelected(); return }
       if (e.code === 'Enter') { e.preventDefault(); if (w.facePick.length >= 3) w.fill(); else if (w.selection.length >= 3) w.fillSelection(); return }
       // Escape is not here: Workshop owns it, so the palette sheet and the
       // panels close before the selection is let go (ONOSENDAI's order).
       if (e.code === 'KeyC') { w.selectConnected(); return }
+      // X: BY SIZE on or off (the switch on the move handles, shell/MoveHandles).
+      if (e.code === 'KeyX') { if (w.tool !== 'view' && !e.repeat) w.setStepBySize(!w.stepBySize); return }
       // The dock's printed keys, in ONOSENDAI's numbering (shell/Dock.tsx DOCK).
       const keyed = toolForKey(e.code)
       if (keyed) w.setTool(keyed)
@@ -768,10 +772,94 @@ function Keys(): null {
   return null
 }
 
-/** Publishes the camera's snapped axes for the pad outside the canvas, only when they change. */
 /**
- * Sends the camera home on request (the default oblique view, the target kept),
- * and shares its orientation with the compass every frame.
+ * What the placed objects on the bench resolve to, handed to the store for
+ * BY SIZE (store/heldSize.ts), so a held object is measured as it is drawn.
+ */
+function HeldProbe(): null {
+  const shard = useWorkshop((s) => s.current())
+  // Resolved as the bench draws it (benchRefs), so BY SIZE measures what is on screen (review of #67).
+  const me = useNostr((s) => s.pubkey)
+  const refs = benchRefs(shard ?? null, me)
+  const resolved = useResolved(shard ?? null, refs.self, refs.author)
+  useEffect(() => { useBenchResolved.setState({ resolved }) }, [resolved])
+  useEffect(() => () => useBenchResolved.setState({ resolved: new Map() }), [])
+  return null
+}
+
+/**
+ * Reports where the move handles stand (benchAxes reportHandles): the middle
+ * of the held points and placed objects, and how far one unit along each
+ * model axis reaches on screen from there. Measured each frame something is
+ * held, since the camera or the selection may have moved; the middle itself
+ * only when the object or what is held changes. LOOK has none, nor does an
+ * object drawn moving (the MOTION preview): it has no rest pose on screen to
+ * hang them from, as Handles has none. ONOSENDAI's, without SET EYE.
+ */
+function HandleProjector(): null {
+  const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
+  const invalidate = useThree((s) => s.invalidate)
+  const shard = useWorkshop((s) => s.current())
+  const selection = useWorkshop((s) => s.selection)
+  const partSel = useWorkshop((s) => s.partSel)
+  const look = useWorkshop((s) => s.tool === 'view')
+  const previewing = useAnimPreview((s) => s.on)
+  const moving = previewing && !!shard && hasAnim(shard)
+  const center = useMemo(() => {
+    if (!shard || look || moving || (selection.length === 0 && partSel.length === 0)) return null
+    const seen = new Set<string>()
+    let x = 0, y = 0, z = 0, n = 0
+    for (const i of selection) {
+      const v = shard.vertices[i]
+      if (!v) continue
+      const t = ticksOf(v)
+      const k = t.join(',')
+      if (seen.has(k)) continue
+      seen.add(k)
+      const r = UP(t); x += r[0]; y += r[1]; z += r[2]; n++
+    }
+    for (const i of partSel) {
+      const q = shard.parts?.[i]
+      if (!q) continue
+      const r = UP(q.at); x += r[0]; y += r[1]; z += r[2]; n++
+    }
+    return n ? new Vector3(x / n, y / n, z / n) : null
+  }, [shard, look, moving, selection, partSel])
+  // Held, or let go: a frame, so the handles come or go even on a still bench.
+  useEffect(() => { if (!center) reportHandles(null); invalidate() }, [center, invalidate])
+  useEffect(() => () => reportHandles(null), [])
+  const v = useMemo(() => new Vector3(), [])
+  // Model axes in render units: X and Y as they are, model +Z is render -Z.
+  const dirs = useMemo(() => [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, -1)], [])
+  useFrame(() => {
+    if (!center) return
+    const toPx = (p: Vector3): [number, number] | null => {
+      v.copy(p).project(camera)
+      if (v.z > 1 || v.z < -1) return null
+      return [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height]
+    }
+    const c = toPx(center)
+    if (!c) { reportHandles(null); return }
+    // A unit's pixels along each axis, measured over a short step and scaled
+    // up: a whole unit off the point is behind the camera once it comes in
+    // close at a fine division (benchReach minDistanceFor), and its handle hid.
+    const step = Math.min(1, camera.position.distanceTo(center) * 0.1)
+    const perUnit = dirs.map((d) => {
+      const e = toPx(v.copy(center).addScaledVector(d, step))
+      return e ? [(e[0] - c[0]) / step, (e[1] - c[1]) / step] as [number, number] : [0, 0] as [number, number]
+    }) as [[number, number], [number, number], [number, number]]
+    reportHandles({ center: c, perUnit })
+  })
+  return null
+}
+
+/**
+ * Turns the camera on request from the view ball's menu (benchAxes ViewKind):
+ * HOME, the default oblique view with the target kept; TOP, FRONT and SIDE,
+ * straight down an axis at the distance HOME would take; FIT, the whole
+ * object from where the camera already looks. Shares the camera's
+ * orientation with the view ball every frame.
  */
 function ViewDriver({ sphere }: { sphere: { current: Sphere | null } }): null {
   const camera = useThree((s) => s.camera)
@@ -1117,6 +1205,8 @@ function BenchImpl(): JSX.Element {
       <Aim />
       <Keys />
       <AxesReporter />
+      <HandleProjector />
+      <HeldProbe />
       <ViewDriver sphere={sphere} />
       {/* Axes, in the compass's colors, so X is red here and out there. */}
       <BenchAxes reach={extent + 1} />

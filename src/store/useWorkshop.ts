@@ -66,6 +66,8 @@ import { cornerAverage, weld } from '../lib/weld'
 import { subdivide, subdivideNotice } from '../lib/subdivide'
 import { addMembers, allHeld, canAdd, canRemove, carryGroups, cleanName, copyName, freeName, groupsOf, heldBy, heldState, hiddenSets, isEmpty, makeGroup, membersHeld, missing, nextName, remapGroups, removeMembers, withAppendedGroup, withGroups, withoutHidden, type Held, type RemapHint, type ShardGroup } from '../lib/shardGroups'
 import { withCredit, type Credit } from 'sno-core/feed'
+import { heldBox, heldSize, sizeStep } from '../lib/heldSize'
+import { useBenchResolved } from './heldSize'
 import { useNostr } from './useNostr'
 import { attach, initialShards, persist, saveNow as saveStored } from './workshopStorage'
 
@@ -132,6 +134,7 @@ function savePalettes(list: NamedPalette[]): void {
 }
 const AVATAR_KEY = 'onosendai:workshop-avatar'
 const EYE_KEY = 'onosendai:workshop-eye'
+const BY_SIZE_KEY = 'onosendai:workshop-by-size'
 /** Undo depth per shard. */
 const HISTORY = 64
 /**
@@ -373,6 +376,13 @@ export interface WorkshopState {
   showAvatar: boolean
   /** The avatar eye marker (DECK-0003 §1.17, ui/eyeMark.ts), on or off. Off until turned on; kept between visits. */
   showEye: boolean
+  /**
+   * BY SIZE (owner, 2026-11-23, ONOSENDAI): every move of what is held (the
+   * handles, the keys, MORE's pad) steps by its own size on that axis, as
+   * drawn, rather than by the snap; a turn goes about its middle. Kept
+   * between visits.
+   */
+  stepBySize: boolean
   /** The color new vertices get, and the color input shows. */
   color: [number, number, number]
   stampKind: StampKind
@@ -509,6 +519,9 @@ export interface WorkshopState {
   setDivision: (division: Division) => void
   setShowAvatar: (on: boolean) => void
   setShowEye: (on: boolean) => void
+  setStepBySize: (on: boolean) => void
+  /** One move's step on `axis`, in ticks: the snap, or with BY SIZE on what is held's own size there (lib/heldSize sizeStep). */
+  moveStep: (axis: 0 | 1 | 2) => number
   /** One snap step, in ticks. */
   step: () => number
   setColor: (c: [number, number, number]) => void
@@ -852,6 +865,10 @@ function loadPalette(): string[] {
     const list: unknown = raw ? JSON.parse(raw) : null
     return Array.isArray(list) && list.every((h) => typeof h === 'string' && HEX.test(h)) ? unseeded(list) : []
   } catch { return [] }
+}
+
+function loadBySize(): boolean {
+  try { return localStorage.getItem(BY_SIZE_KEY) === '1' } catch { return false }
 }
 
 function loadShowAvatar(): boolean {
@@ -1321,6 +1338,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     stampMode: 'shape',
     stampObject: null,
     showAvatar: loadShowAvatar(),
+    stepBySize: loadBySize(),
     showEye: loadShowEye(),
     glowMemory: { ...GLOW_START },
     color: [0, 0.9, 1],
@@ -1459,6 +1477,15 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     setDivision: (division) => { if (DIVISIONS.includes(division)) set({ division }) },
     setShowAvatar: (on) => { set({ showAvatar: on }); try { localStorage.setItem(AVATAR_KEY, on ? '1' : '0') } catch { /* private mode */ } },
     setShowEye: (on) => { set({ showEye: on }); try { localStorage.setItem(EYE_KEY, on ? '1' : '0') } catch { /* private mode */ } },
+    setStepBySize: (on) => { set({ stepBySize: on, turnPivot: null }); try { localStorage.setItem(BY_SIZE_KEY, on ? '1' : '0') } catch { /* private mode */ } },
+    moveStep: (axis) => {
+      const { stepBySize, selection, partSel, tool } = get()
+      const snap = get().step()
+      const s = get().current()
+      // Not in LOOK, where this app can still move and turn what is held by the keys: the chip and X are not there, so neither is the size (review of #67).
+      if (!stepBySize || tool === 'view' || !s) return snap
+      return sizeStep(heldSize(s, selection, partSel, useBenchResolved.getState().resolved), axis, snap, true)
+    },
     step: () => TICKS_PER_UNIT / get().division,
     setColor: (c) => set({ color: clampColor(c) }),
     setStampKind: (stampKind) => set({ stampKind, stampMode: 'shape' }),
@@ -1756,6 +1783,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     moveSelected: (axis, delta) => {
       const { selection, partSel } = get()
       if (selection.length === 0 && partSel.length === 0) return
+      let refused = false
       edit((s) => {
         // Every selected point and placed object moves the same unit; if any
         // would leave the grid the whole move is refused, so a shape never tears.
@@ -1766,18 +1794,20 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         for (const i of chosen) {
           const p = ticksOf(vertices[i])
           p[axis] += delta
-          if (!validPoint(p, s.extent)) return null
+          if (!validPoint(p, s.extent)) { refused = true; return null }
           vertices[i] = vertexAt(p, vertices[i].c)
         }
         const parts = (s.parts ?? []).slice()
         for (const i of placed) {
           const at = [...parts[i].at] as P3
           at[axis] += delta
-          if (!validPoint(at, s.extent)) return null
+          if (!validPoint(at, s.extent)) { refused = true; return null }
           parts[i] = { ...parts[i], at }
         }
         return placed.size ? { ...s, vertices, parts } : { ...s, vertices }
       })
+      // Said, so a big BY SIZE step (or a handle dragged) at the edge is not a move that does nothing (ONOSENDAI).
+      if (refused) set({ notice: 'That move would carry a point or an object off the grid. GRID SIZE makes it bigger.' })
     },
 
     rotateSelected: (turns) => {
@@ -1799,8 +1829,11 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         // The shard's own id is in the key: the same indices in another object
         // are other points, and must not inherit this one's pivot (review of
         // parity #33).
-        const key = `${s.id}:${step}:${plane}:${[...chosen].sort((a, b) => a - b).join(',')}:${placed.join(',')}`
-        const at = turnPivot?.key === key ? turnPivot.at : turnPivotFor(pts, step, axes)
+        const bySize = get().stepBySize && get().tool !== 'view'
+        const key = `${s.id}:${bySize ? 'size:' : ''}${step}:${plane}:${[...chosen].sort((a, b) => a - b).join(',')}:${placed.join(',')}`
+        // BY SIZE: about the middle of what is held as drawn, placed objects' own size included, so a kit piece turns in place.
+        const box = bySize ? heldBox(s, chosen, placed, useBenchResolved.getState().resolved) : null
+        const at = turnPivot?.key === key ? turnPivot.at : turnPivotFor(box ? [box.min, box.max] : pts, step, axes)
         const [ca, cb] = at
         refused = false
         const vertices = s.vertices.slice()
