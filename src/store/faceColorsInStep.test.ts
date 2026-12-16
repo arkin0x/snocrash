@@ -226,11 +226,17 @@ describe('adding faces', () => {
     const one = cur()
     one.faces.forEach((_, i) => w().colorFace(i, hexToRgb(hexAt(BUILT_IN, (i * 8) % 192))))
     const before = cur()
-    w().placeStamp([T, 0, 0])
+    // On the -X side, so the wall culled from the first block sits in the
+    // middle of its faces, not at the end: a map that took the first n faces
+    // for the old ones would hand the faces after it their neighbours' colors.
+    useWorkshop.setState({ color: hexToRgb(RED) })
+    w().placeStamp([-T, 0, 0])
     const after = cur()
     // The wall the two blocks share went from both: two of the first block's faces among them.
-    expect(after.faces.length).toBeLessThan(2 * one.faces.length)
+    expect(after.faces.length).toBe(2 * one.faces.length - 4)
     keptSeams(before, after)
+    const kept = one.faces.length - 2
+    after.facecolors!.slice(kept).forEach((c) => expect(rgbToHex(c)).toBe(RED))
     undoRedoExact(before, after)
   })
 })
