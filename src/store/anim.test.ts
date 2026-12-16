@@ -2,7 +2,10 @@
  * anim.test.ts - the workshop's MOTION (DECK-0003 §1.14): setAnim is one
  * undoable step that stores only what a reader reads, canonically; none
  * removes the field; what is published carries it; the bench's preview clock
- * plays, pauses and scrubs; and the preview stops on another tool.
+ * plays, pauses and scrubs; the preview stops on another tool; and a path
+ * that faces its travel (§1.14, Facing a path) is stored, published, read
+ * back and drawn turned, as the bench and the feed's objects play it
+ * (scene/animMotion.tsx: motionPose and composeRender).
  */
 
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -18,7 +21,7 @@ if (typeof localStorage === 'undefined') {
 }
 
 import { fromPayload, newShard, toPayload, type ShardModel } from 'sno-core/shards'
-import { animOf } from 'sno-core/anim'
+import { animOf, composeRender, motionPose, newPose, phaseAt } from 'sno-core/anim'
 import { useWorkshop } from './useWorkshop'
 import { useAnimPreview } from './animPreview'
 import { benchClock } from '../ui/Bench'
@@ -59,6 +62,37 @@ describe('MOTION', () => {
     w().setAnim([['lift', 'y', 1440, 25, 1, 20, 0]])
     const back = fromPayload(wire(), 'x')!
     expect(animOf(back).map((m) => m.word)).toEqual(['lift'])
+  })
+})
+
+describe('a path that faces its travel', () => {
+  // A square driven nose first every twenty seconds: +X, -Z, -X, +Z (the spec's car).
+  const CAR = ['path', 1, 20, 0, [1920, 0, 0, 1], [1920, 0, -1920, 1], [0, 0, -1920, 1], [0, 0, 0, 1]]
+  const T0 = 1_795_132_800
+  /** Where the nose, one unit ahead of the origin, is drawn at Unix time t, in ticks: the matrix AnimGroups writes. */
+  const nose = (s: ShardModel, t: number): number[] => {
+    const motions = animOf(s)
+    const poses = motions.map((m) => motionPose(m, phaseAt(m, t), newPose()))
+    const e = new Array<number>(16)
+    composeRender(poses, poses.length, e)
+    return [0, 1, 2].map((k) => (e[8 + k] * -1 + e[12 + k]) * 120)
+  }
+
+  it('is stored and published right after its path, and reads back with its facing', () => {
+    w().setAnim([CAR, ['face', 'path']])
+    expect(wire().anim).toEqual([CAR, ['face', 'path']])
+    const back = fromPayload(wire(), 'x')!
+    expect(animOf(back).map((m) => [m.word, m.face])).toEqual([['path', 'path']])
+  })
+
+  it('plays nose first, where the same path without it travels sideways', () => {
+    w().setAnim([CAR, ['face', 'path']])
+    const faced = nose(fromPayload(wire(), 'x')!, T0 + 2.5)
+    w().setAnim([CAR])
+    const plain = nose(fromPayload(wire(), 'x')!, T0 + 2.5)
+    // A quarter of the first leg (+X): turned, the nose leads along +X; unturned, it still points -Z.
+    ;[1080, 0, 0].forEach((v, k) => expect(faced[k]).toBeCloseTo(v, 5))
+    ;[960, 0, -120].forEach((v, k) => expect(plain[k]).toBeCloseTo(v, 5))
   })
 })
 
