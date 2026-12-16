@@ -70,6 +70,7 @@ import { SNO_KIND } from 'sno-core/feed'
 import { shardFromText, updatedShard, useWorkshop } from './useWorkshop'
 import { bulkWrites, saveFailure, storageMode } from './workshopStorage'
 import { useNostr, type SendOutcome } from './useNostr'
+import { withOrigin } from '../lib/shardOrigin'
 
 /** The key signed in now, or null (ONOSENDAI's useCyberspace identity). */
 const myKey = (): string | null => useNostr.getState().pubkey
@@ -423,9 +424,8 @@ function namedFiles(file: string, bytes: Uint8Array): string[] {
  * field (the bench shard's origin is kept, useWorkshop updatedShard), and
  * the import's fingerprint is taken without it.
  */
-export function newShardOf(_row: Pick<ImportRow, 'kind'>, model: ShardModel): ShardModel {
-  // snocrash draws every object from its centre until it reads "origin": "corner" (DECK-0003 §1.21), so nothing here adds the field yet.
-  return model
+export function newShardOf(row: Pick<ImportRow, 'kind'>, model: ShardModel): ShardModel {
+  return row.kind === 'sno' ? model : withOrigin(model, true)
 }
 
 /** One file of the zip as a shard named after it, through PASTE's or IMPORT's door. */

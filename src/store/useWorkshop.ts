@@ -51,6 +51,7 @@ import { withGlow, withPointSize, type Glow } from 'sno-core/glow'
 import { GLOW_START } from '../lib/glowRows'
 import { stepExtent as nextExtent } from '../ui/gridSize'
 import { authoredConstrainOf, chosenConstrainOf, withConstrain, type Constrain } from '../lib/walkConstrain'
+import { isPortal, withPortalFlag } from '../lib/portal'
 import { bounceOf, springboardOf, withBounce } from '../lib/walkBounce'
 import { originIsCorner, withOrigin } from '../lib/shardOrigin'
 import { withImportMark, withoutImportMark } from '../lib/importKeep'
@@ -468,6 +469,10 @@ export interface WorkshopState {
    * publishes OPAQUE, so pressing OPAQUE there is no edit. Undoable like MODE.
    */
   setConstrain: (c: Constrain) => void
+  /** LINE UP WITH BLOCKS (DECK-0003 §1.21): `"origin": "corner"` on, the field taken away off. */
+  setLineUp: (on: boolean) => void
+  /** PORTAL (DECK-0003 §1.20): `portal: true` on, the field taken away off. */
+  setPortal: (on: boolean) => void
   /**
    * FACING (DECK-0003 §1.18, sno-core/face): how the object turns as it moves
    * when worn as an avatar. PATH, the default, writes no field; UPRIGHT writes
@@ -1241,7 +1246,10 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     closeWorkshop: () => set({ open: false, selection: [], partSel: [], selectedFace: null, facePick: [], aim: null }),
 
     create: (name) => {
-      const s = newShard(name ?? `Object ${get().shards.length + 1}`)
+      // A new object lines up with blocks, "origin": "corner" (DECK-0003 §1.21,
+      // what an authoring tool SHOULD write; ONOSENDAI's freshShard). A copy, an
+      // import and an object already made keep what they say.
+      const s = withOrigin(newShard(name ?? `Object ${get().shards.length + 1}`), true)
       const list = [...get().shards, s]
       set({ shards: list, currentId: s.id, viewing: null, address: null, aimKey: s.id, selection: [], partSel: [], selectedFace: null, facePick: [], past: [], future: [], notice: null })
       save(list)
@@ -1328,6 +1336,9 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     },
     endLive: () => { live = null },
     setConstrain: (c) => edit((s) => (authoredConstrainOf(s) === c ? null : withConstrain(s, c))),
+    setLineUp: (on) => edit((s) => (originIsCorner(s) === on ? null : withOrigin(s, on))),
+    // Already so (a value that is not exactly true already reads as off) is no step and adopts nothing (review of #64).
+    setPortal: (on) => edit((s) => (isPortal(s) === on ? null : withPortalFlag(s, on))),
     setFace: (face) => edit((s) => (drawnFace(s) === face ? null : withFace(s, face))),
     setAnim: (raw) => edit((s) => { const next = withAnim(s, raw ?? []).shard; return next === s ? null : next }),
     setUnit: (unit) => edit((s) => ({ ...s, unit: clampUnit(unit) })),
