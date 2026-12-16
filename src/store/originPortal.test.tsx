@@ -29,6 +29,7 @@ import { useWorkshop } from './useWorkshop'
 import { isPortal, withPortalFlag } from '../lib/portal'
 import { originIsCorner } from '../lib/shardOrigin'
 import { LineUpRow, PortalRow } from '../ui/sheets/ShardSheet'
+import { newShardOf } from './useShardImport'
 
 const w = useWorkshop.getState
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 5))
@@ -89,6 +90,25 @@ describe('the switches', () => {
     expect('portal' in (toPayload(w().current()!) as unknown as Record<string, unknown>)).toBe(false)
   })
 
+  it('OFF on a portal field that is not exactly true is no step, and the field is kept as found', () => {
+    const odd: ShardModel = { ...newShard('odd'), extra: { portal: false } }
+    useWorkshop.setState({ shards: [odd], currentId: odd.id })
+    w().setPortal(false)
+    expect(w().past.length).toBe(0)
+    expect(w().current()!.extra?.portal).toBe(false)
+  })
+
+  it('a top-level portal (a later sno-core that knows the field) is cleared by OFF and not doubled by ON', () => {
+    const lifted = { ...newShard('lifted'), portal: true } as ShardModel & { portal?: unknown }
+    const off = withPortalFlag(lifted, false) as ShardModel & { portal?: unknown }
+    expect(isPortal(off)).toBe(false)
+    expect('portal' in off).toBe(false)
+    const on = withPortalFlag(lifted, true) as ShardModel & { portal?: unknown }
+    expect(isPortal(on)).toBe(true)
+    expect('portal' in on).toBe(false)
+    expect(on.extra?.portal).toBe(true)
+  })
+
   it('a portal that is not exactly true is not a portal', () => {
     for (const v of [false, 1, 'true', [], {}, null]) expect(isPortal({ extra: { portal: v } })).toBe(false)
     const s = withPortalFlag(newShard('x'), false)
@@ -107,6 +127,27 @@ describe('the switches', () => {
   })
 })
 
+describe('what is made from another payload keeps what it says (§1.21 MUST)', () => {
+  it('a 3D file brought in as a new object lines up; an SNO payload keeps its own', () => {
+    const bare = newShard('from a file')
+    expect(originIsCorner(newShardOf({ kind: 'mesh' }, bare))).toBe(true)
+    expect(originIsCorner(newShardOf({ kind: 'sno' }, bare))).toBe(false)
+    const corner = { ...newShard('kit'), extra: { origin: 'corner' } }
+    expect(newShardOf({ kind: 'sno' }, corner)).toBe(corner)
+  })
+
+  it('DUPLICATE keeps the field, or its absence, as found', () => {
+    const old: ShardModel = { ...newShard('old'), vertices: [{ p: [0, 0, 0], c: [1, 1, 1] }] }
+    useWorkshop.setState({ shards: [old], currentId: old.id })
+    w().duplicate(old.id)
+    expect(w().shards.every((s) => s.extra?.origin === undefined)).toBe(true)
+    const lined: ShardModel = { ...newShard('lined'), extra: { origin: 'corner', portal: true } }
+    useWorkshop.setState({ shards: [lined], currentId: lined.id })
+    w().duplicate(lined.id)
+    expect(w().shards.map((s) => [s.extra?.origin, s.extra?.portal])).toEqual([['corner', true], ['corner', true]])
+  })
+})
+
 describe('the rows', () => {
   it('LINE UP WITH BLOCKS shows the object\'s setting and switches it', async () => {
     w().create('r')
@@ -120,7 +161,7 @@ describe('the rows', () => {
     await m.unmount()
   })
 
-  it('PORTAL OFF and ON press the store; the line under it keeps its place', async () => {
+  it('PORTAL OFF and ON press the store', async () => {
     w().create('r')
     const m = await mount(<PortalRow />)
     expect(byLabel(m, 'Portal')).toBeDefined()
@@ -128,8 +169,8 @@ describe('the rows', () => {
     await settle()
     expect(isPortal(w().current())).toBe(true)
     expect(byText(m, 'ON')!.props['aria-pressed']).toBe(true)
-    const line = all(m).find((h) => h.props.className === 'ws__explain')!
-    expect((line.props.style as { visibility: string }).visibility).toBe('visible')
+    // No instruction line under it (review of #64).
+    expect(all(m).some((h) => h.props.className === 'ws__explain')).toBe(false)
     ;(byText(m, 'OFF')!.props.onClick as () => void)()
     await settle()
     expect(isPortal(w().current())).toBe(false)

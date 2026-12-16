@@ -51,7 +51,7 @@ import { withGlow, withPointSize, type Glow } from 'sno-core/glow'
 import { GLOW_START } from '../lib/glowRows'
 import { stepExtent as nextExtent } from '../ui/gridSize'
 import { authoredConstrainOf, chosenConstrainOf, withConstrain, type Constrain } from '../lib/walkConstrain'
-import { withPortalFlag } from '../lib/portal'
+import { isPortal, withPortalFlag } from '../lib/portal'
 import { bounceOf, springboardOf, withBounce } from '../lib/walkBounce'
 import { originIsCorner, withOrigin } from '../lib/shardOrigin'
 import { withImportMark, withoutImportMark } from '../lib/importKeep'
@@ -1337,7 +1337,8 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     endLive: () => { live = null },
     setConstrain: (c) => edit((s) => (authoredConstrainOf(s) === c ? null : withConstrain(s, c))),
     setLineUp: (on) => edit((s) => (originIsCorner(s) === on ? null : withOrigin(s, on))),
-    setPortal: (on) => edit((s) => { const n = withPortalFlag(s, on); return n === s ? null : n }),
+    // Already so (a value that is not exactly true already reads as off) is no step and adopts nothing (review of #64).
+    setPortal: (on) => edit((s) => (isPortal(s) === on ? null : withPortalFlag(s, on))),
     setFace: (face) => edit((s) => (drawnFace(s) === face ? null : withFace(s, face))),
     setAnim: (raw) => edit((s) => { const next = withAnim(s, raw ?? []).shard; return next === s ? null : next }),
     setUnit: (unit) => edit((s) => ({ ...s, unit: clampUnit(unit) })),

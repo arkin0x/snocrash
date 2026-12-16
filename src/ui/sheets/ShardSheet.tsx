@@ -186,17 +186,16 @@ export function LineUpRow(): JSX.Element {
 export function PortalRow(): JSX.Element {
   const on = useWorkshop((s) => isPortal(s.current()))
   const w = useWorkshop.getState
+  // ONOSENDAI's line under ON ("Window: no floor. Frame it.") is left out:
+  // it is about walking, which this app has none of, and the interface
+  // carries no instructions (review of #64).
   return (
-    <>
-      <div className="workshop__row">
-        <span className="workshop__label">PORTAL</span>
-        <div className="workshop__modes" role="group" aria-label="Portal">
-          <button className={`workshop__mode ${!on ? 'is-on' : ''}`} aria-pressed={!on} title="An ordinary object" onClick={() => w().setPortal(false)}>OFF</button>
-          <button className={`workshop__mode ${on ? 'is-on' : ''}`} aria-pressed={on} title="The whole object is a window to where it leads" onClick={() => w().setPortal(true)}>ON</button>
-        </div>
+    <div className="workshop__row">
+      <span className="workshop__label">PORTAL</span>
+      <div className="workshop__modes" role="group" aria-label="Portal">
+        <button className={`workshop__mode ${!on ? 'is-on' : ''}`} aria-pressed={!on} title="An ordinary object" onClick={() => w().setPortal(false)}>OFF</button>
+        <button className={`workshop__mode ${on ? 'is-on' : ''}`} aria-pressed={on} title="The whole object is a window to where it leads" onClick={() => w().setPortal(true)}>ON</button>
       </div>
-      {/* Always in place, shown only with ON, so the switch never moves what is under it. */}
-      <div className="ws__explain" style={{ visibility: on ? 'visible' : 'hidden' }} aria-hidden={!on}>Window: no floor. Frame it.</div>
-    </>
+    </div>
   )
 }

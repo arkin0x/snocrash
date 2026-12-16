@@ -22,8 +22,11 @@ export function isPortal(s: Pick<ShardModel, 'extra'> | null | undefined): boole
 
 /** `s` marked as a portal surface, or unmarked: the field is written only as `true`, never `false`. */
 export function withPortalFlag<T extends ShardModel>(s: T, on: boolean): T {
-  if (isPortal(s) === on && (on ? s.extra?.[PORTAL_FIELD] === true : s.extra?.[PORTAL_FIELD] === undefined)) return s
-  const { extra, ...rest } = s
+  const top = (s as { portal?: unknown }).portal
+  if (isPortal(s) === on && top === undefined && (on ? s.extra?.[PORTAL_FIELD] === true : s.extra?.[PORTAL_FIELD] === undefined)) return s
+  // A top-level field goes too, as withOrigin does: read first (isPortal), it would outvote what is written here (review of #64).
+  const { extra, portal: _lifted, ...rest } = s as T & { portal?: unknown }
+  void _lifted
   const kept = extra ? Object.entries(extra).filter(([k]) => k !== PORTAL_FIELD) : []
   if (on) kept.push([PORTAL_FIELD, true])
   return (kept.length ? { ...rest, extra: Object.fromEntries(kept) } : { ...rest }) as T
