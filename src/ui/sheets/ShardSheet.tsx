@@ -15,10 +15,13 @@ import { opacityPercent, stepOpacity } from '../../lib/opacityStep'
 import { STATE_HELP, STATE_LABEL, STATE_TAG, outgoingPayload, publishState, shardFingerprint } from '../../lib/published'
 import { fileNameFor, toPly } from '../../lib/ply'
 import { CONSTRAINS, CONSTRAIN_TIPS, authoredConstrainOf } from '../../lib/walkConstrain'
+import { isPortal } from '../../lib/portal'
+import { originIsCorner } from '../../lib/shardOrigin'
 import { useNostr } from '../../store/useNostr'
 import { useWorkshop } from '../../store/useWorkshop'
 import { ConfirmModal } from '../ConfirmModal'
 import { GlowRows } from '../GlowRows'
+import { Field, Switch } from '../Switch'
 
 /** Hand a text file to the browser: what EXPORT PLY does with an object. */
 function saveFile(text: string, name: string): void {
@@ -70,6 +73,10 @@ export function ShardBody({ retractAsk, setRetractAsk }: RetractAsk): JSX.Elemen
   return (
     <>
       <input className="workshop__name" value={shard.name} onChange={(e) => w().rename(shard.id, e.target.value)} aria-label="Object name" spellCheck={false} />
+      {/* Where its origin lands when it is hidden in Cyberspace (DECK-0003
+          §1.21): on a block's corner, on for every new object, as an old one
+          says otherwise. Right under the name, as in ONOSENDAI. */}
+      <LineUpRow />
       {/* Publishing: what this app does with an object instead of hiding it
           at a place. The key itself lives in the app's menu, so this stays
           about the object: where it stands with the relays, and the ways out. */}
@@ -145,6 +152,51 @@ export function ShardBody({ retractAsk, setRetractAsk }: RetractAsk): JSX.Elemen
           ))}
         </div>
       </div>
+      {/* A window that leads where its placement says (DECK-0003 §1.20):
+          frame it by placing it inside another object. */}
+      <PortalRow />
+    </>
+  )
+}
+
+/**
+ * LINE UP WITH BLOCKS (DECK-0003 §1.21), ONOSENDAI's row: whether the object
+ * is drawn from its gibson's low corner, where a block's corner is, or from
+ * its centre, as every object was before the field. On for a new object; an
+ * existing one shows what it says. Nothing here moves on the bench: an
+ * object shown by itself has no gibson.
+ */
+export function LineUpRow(): JSX.Element {
+  const on = useWorkshop((s) => { const c = s.current(); return c ? originIsCorner(c) : true })
+  return (
+    <div className="workshop__row">
+      <Field id="ws-line-up" label="line up with blocks" hint="sits on the block grid">
+        <Switch id="ws-line-up" className="ui-switch--ok" checked={on} onCheckedChange={(v) => useWorkshop.getState().setLineUp(v)} />
+      </Field>
+    </div>
+  )
+}
+
+/**
+ * PORTAL (DECK-0003 §1.20), ONOSENDAI's row: OFF or ON. ON writes
+ * `portal: true`: the whole object is a window, drawn as one by readers
+ * that support it and never stopping a walker. Where it leads is set where
+ * it is placed, never here. This app draws it as the object it is.
+ */
+export function PortalRow(): JSX.Element {
+  const on = useWorkshop((s) => isPortal(s.current()))
+  const w = useWorkshop.getState
+  return (
+    <>
+      <div className="workshop__row">
+        <span className="workshop__label">PORTAL</span>
+        <div className="workshop__modes" role="group" aria-label="Portal">
+          <button className={`workshop__mode ${!on ? 'is-on' : ''}`} aria-pressed={!on} title="An ordinary object" onClick={() => w().setPortal(false)}>OFF</button>
+          <button className={`workshop__mode ${on ? 'is-on' : ''}`} aria-pressed={on} title="The whole object is a window to where it leads" onClick={() => w().setPortal(true)}>ON</button>
+        </div>
+      </div>
+      {/* Always in place, shown only with ON, so the switch never moves what is under it. */}
+      <div className="ws__explain" style={{ visibility: on ? 'visible' : 'hidden' }} aria-hidden={!on}>Window: no floor. Frame it.</div>
     </>
   )
 }
