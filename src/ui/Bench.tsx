@@ -46,7 +46,8 @@ import { landing, preview, type WorkPlane } from 'sno-core/stamps'
 import { ShardMesh, faceOfHit } from '../scene/ShardMesh'
 import { OVERLAY_ORDER } from '../scene/shardFaces'
 import { ShardLights } from '../scene/shardLight'
-import { nextSelection, useWorkshop, type Tool } from '../store/useWorkshop'
+import { hiddenIn, nextSelection, useWorkshop, type Tool } from '../store/useWorkshop'
+import { hiddenSets, hiddenView } from '../lib/shardGroups'
 import { Hold, noteGesture, tapSlop } from './deadZone'
 import { HandleDots, dotCapacity } from './handleDots'
 import { toolForKey } from './shell/Dock'
@@ -337,6 +338,19 @@ function ScreenScale({ position, children }: { position: [number, number, number
  * one geometry and one material. A selected or picked point keeps its halo
  * and ring as before; there are few of those.
  */
+/**
+ * GROUPS' HIDE: the shard as the bench draws it with the hidden groups left
+ * out, and the way back from each drawn face and placed object to the
+ * shard's own index (lib/shardGroups hiddenView). Null when nothing is hidden,
+ * and in LOOK, which shows the shard as the world will: every group drawn.
+ */
+function useDrawnShard(): ReturnType<typeof hiddenView> {
+  const shard = useWorkshop((s) => s.current())
+  const look = useWorkshop((s) => s.tool === 'view')
+  const hiddenKeys = useWorkshop((s) => s.hiddenGroups)
+  return useMemo(() => (shard && !look ? hiddenView(shard, hiddenSets(shard, hiddenIn(hiddenKeys, shard))) : null), [shard, hiddenKeys, look])
+}
+
 function Handles(): JSX.Element | null {
   const shard = useWorkshop((s) => s.current())
   const selection = useWorkshop((s) => s.selection)
@@ -345,11 +359,18 @@ function Handles(): JSX.Element | null {
   const previewing = useAnimPreview((s) => s.on)
   const scrubbed = useAnimPreview((s) => s.scrub !== null)
   const chosen = useMemo(() => new Set(selection), [selection])
+  // GROUPS' HIDE: a spot whose every vertex is hidden has no dot; a stack with
+  // one shown keeps its dot, shown vertex first, and what is hidden of it is
+  // never taken (useWorkshop's hidden-never-held rule). LOOK hides nothing.
+  const hiddenKeys = useWorkshop((s) => s.hiddenGroups)
+  const hiddenVerts = useMemo(() => (shard && tool !== 'view' ? hiddenSets(shard, hiddenIn(hiddenKeys, shard))?.vertices ?? null : null), [shard, hiddenKeys, tool])
+  const drawnShard = useDrawnShard()
   const groups = useMemo(() => {
     const m = new Map<string, number[]>()
     shard?.vertices.forEach((v, i) => { const k = pointKey(ticksOf(v)); m.set(k, [...(m.get(k) ?? []), i]) })
-    return [...m.values()]
-  }, [shard?.vertices])
+    const all = [...m.values()]
+    return hiddenVerts ? all.filter((g) => g.some((i) => !hiddenVerts.has(i))).map((g) => [...g.filter((i) => !hiddenVerts.has(i)), ...g.filter((i) => hiddenVerts.has(i))]) : all
+  }, [shard?.vertices, hiddenVerts])
   const hitRadius = hitRadiusFor(tool)
   const hitGeometry = useMemo(() => new SphereGeometry(hitRadius, 10, 10), [hitRadius])
   useEffect(() => () => hitGeometry.dispose(), [hitGeometry])
@@ -384,7 +405,9 @@ function Handles(): JSX.Element | null {
       // the ray passes farther from the corner than its drawn dot, the face wins.
       const centre = new Vector3(...UP(ticksOf(shard.vertices[first])))
       // Either side of a face, the nearer first (ShardMesh faceOfHit).
-      const face = e.intersections.map(faceOfHit).find((f) => f !== null) ?? null
+      const hit = e.intersections.map(faceOfHit).find((f) => f !== null) ?? null
+      // The drawn face, named as the shard's own (GROUPS' HIDE draws a shard without some faces).
+      const face = hit !== null && drawnShard ? drawnShard.faceOf[hit] ?? null : hit
       // The dot's drawn radius in world units: its pixels times the group's own scale.
       const drawn = DOT_ON_R * (e.object.parent?.scale.x ?? 1)
       if (face !== null && e.ray.distanceToPoint(centre) > drawn) { w.selectFace(face); return }
@@ -884,6 +907,11 @@ function BenchImpl(): JSX.Element {
   const showAvatar = useWorkshop((s) => s.showAvatar)
   const partSel = useWorkshop((s) => s.partSel)
   const me = useNostr((s) => s.pubkey)
+  // GROUPS' HIDE: the bench draws the shard without the hidden groups, and a
+  // tap on what it draws still names the shard's own face or object. LOOK
+  // shows the shard as the world will: every group drawn.
+  const view = useDrawnShard()
+  const drawnSel = useMemo(() => (view ? partSel.map((i) => view.partOf.indexOf(i)).filter((i) => i >= 0) : partSel), [view, partSel])
   const first = useRef(true)
   useEffect(() => { first.current = false }, [])
 
@@ -892,7 +920,7 @@ function BenchImpl(): JSX.Element {
   const onFace = (e: ThreeEvent<MouseEvent>, face: number): void => {
     if (e.delta > tapSlop()) return
     e.stopPropagation()
-    useWorkshop.getState().selectFace(face)
+    useWorkshop.getState().selectFace(view ? view.faceOf[face] : face)
   }
 
   // A placed object is one whole thing (DECK-0003 §1.10). In SELECT and in
@@ -905,7 +933,7 @@ function BenchImpl(): JSX.Element {
     if (e.delta > tapSlop()) return
     e.stopPropagation()
     const t = useWorkshop.getState().tool
-    if (t === 'select' || t === 'view') useWorkshop.getState().togglePart(part)
+    if (t === 'select' || t === 'view') useWorkshop.getState().togglePart(view ? view.partOf[part] : part)
   }
 
   // A tap that hits nothing lets go only in VIEW (arkinox, 2026-10-10): there
@@ -952,13 +980,13 @@ function BenchImpl(): JSX.Element {
       {shard && (
         <AnimClock.Provider value={benchClock}>
         <ShardMesh
-          shard={shard}
+          shard={view?.shard ?? shard}
           lit
           editing
           still={!moving}
           onFaceClick={tool === 'face' ? onFace : undefined}
           onPartClick={tool === 'view' || tool === 'select' || tool === 'face' ? onPart : undefined}
-          selectedParts={partSel}
+          selectedParts={drawnSel}
           self={me ? ['a', `33331:${me}:${shard.id}`] : undefined}
           // Whose table counts: the signer's for an object viewed from the feed;
           // yours for one of yours (a copy here carries yours only: useWorkshop asYours).

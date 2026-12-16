@@ -9,8 +9,9 @@
  *   1. The top bar (shell/TopBar): the app's menu (or the way back to the
  *      feed), the areas MENU, OBJECT, MOTION, AVATAR and GRID, then PUBLISH.
  *      One row, never wrapped, never hidden.
- *   2. The rail (shell/Rail), left under the top bar: UNDO, REDO, and the
- *      grid LEVEL up, its value, and down.
+ *   2. The rail (shell/Rail), left under the top bar: UNDO, REDO, the
+ *      grid LEVEL up, its value, and down, then GROUPS (sheets/GroupsSheet,
+ *      G; Ctrl+G makes a group of what is held).
  *   3. The view ball (shell/ViewBall), top right: drag it to orbit, tap it
  *      for the view menu.
  *   4. The strip (shell/Strip), over the dock: the tool's options, or with
@@ -24,7 +25,7 @@
  * wide screen, never over the dock, the rail or the top bar.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readCredit } from 'sno-core/feed'
 import { importFitFor } from 'sno-core/meshToShard'
 import { BUILT_IN } from 'sno-core/snoPalette'
@@ -53,6 +54,7 @@ import { ViewBall } from './shell/ViewBall'
 import { AREA_LABEL, AREA_REGION, isArea, type Area, type SheetKind } from './sheets/areas'
 import { AvatarBody } from './sheets/AvatarSheet'
 import { GridBody } from './sheets/GridSheet'
+import { GroupsBody, GroupsSub, typingDevice } from './sheets/GroupsSheet'
 import { MenuBody } from './sheets/MenuSheet'
 import { MoreBody } from './sheets/MoreSheet'
 import { ShardBody } from './sheets/ShardSheet'
@@ -249,6 +251,46 @@ export function Workshop(): JSX.Element | null {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
+  // GROUPS (sheets/GroupsSheet): a group made from outside the sheet (Ctrl+G,
+  // MORE's NEW GROUP), handed to it to glow and, with a keyboard, to be named
+  // at once. LOOK holds nothing and shows every group, so it puts GROUPS away.
+  const [made, setMade] = useState<{ id: string; rename: boolean } | null>(null)
+  const madeSeen = useCallback(() => setMade(null), [])
+  const look = useWorkshop((s) => s.tool === 'view')
+  useEffect(() => { if (look) setSheet((cur) => (cur === 'groups' ? null : cur)) }, [look])
+  const groupMade = useCallback((id: string | null): void => {
+    if (!id) return
+    closeAllPopups()
+    setPickerOpen(false)
+    setSheet('groups')
+    setMade({ id, rename: typingDevice() })
+  }, [])
+  // G opens and closes GROUPS; Ctrl+G (Cmd+G) makes a group of what is held
+  // and opens it. The bench keys' guards: not while typing, not over a
+  // question, not in LOOK, only on the bench. With nothing held, createGroup
+  // says so itself.
+  const pickerUp = useRef(false)
+  pickerUp.current = pickerOpen
+  useEffect(() => {
+    if (!open || view !== 'make') return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.code !== 'KeyG' || e.altKey || e.shiftKey || e.repeat) return
+      if (typingIn(e.target)) return
+      // Ctrl+G is find-next in Chrome and Firefox: never that here, whatever else happens.
+      if (e.ctrlKey || e.metaKey) e.preventDefault()
+      // A question on screen (DELETE CONTENTS, any confirmation) keeps the keys.
+      if (document.querySelector('[aria-modal="true"]')) return
+      const ws = useWorkshop.getState()
+      if (ws.tool === 'view') return
+      if (e.ctrlKey || e.metaKey) { groupMade(ws.createGroup()); return }
+      // Not over the palette: G never throws away a choice half made.
+      if (pickerUp.current) return
+      closeAllPopups()
+      setSheet((cur) => (cur === 'groups' ? null : 'groups'))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, view, groupMade])
   // Every hook above this line, none below it: the early return that follows
   // changes which hooks run, and React counts them (ONOSENDAI, 2026-09-24).
 
@@ -348,7 +390,7 @@ export function Workshop(): JSX.Element | null {
             <WayOut menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} backToFeed={false} />
           </header>
         )}
-      {making && <Rail />}
+      {making && <Rail groupsOpen={sheet === 'groups'} onGroups={() => toggle('groups')} />}
       {making && <ViewBall open={viewOpen} onToggle={toggleView} onClose={() => setViewOpen(false)} />}
 
       {making && (
@@ -370,7 +412,13 @@ export function Workshop(): JSX.Element | null {
           )}
           {sheet === 'more' && (
             <Sheet name="More" title="MORE" sub={shard?.name} onClose={closeSheet}>
-              <MoreBody />
+              <MoreBody onNewGroup={groupMade} />
+            </Sheet>
+          )}
+          {/* GROUPS stands on the strip (phone upright), so the held bar stays in sight under it. */}
+          {sheet === 'groups' && shard && (
+            <Sheet name="Groups" title="GROUPS" sub={<GroupsSub />} className="ws__sheet--onstrip" onClose={closeSheet}>
+              <GroupsBody made={made} onMadeSeen={madeSeen} />
             </Sheet>
           )}
           {pickerOpen && <PaletteModal onClose={() => setPickerOpen(false)} />}
