@@ -45,11 +45,16 @@ function ExtentValue({ extent, minExtent }: { extent: number; minExtent: number 
       maxLength={5}
       autoFocus
       aria-label="Grid size"
-      placeholder={`${minExtent}–${MAX_EXTENT}`}
+      placeholder={String(minExtent)}
       value={typing}
       onChange={(e) => setTyping(e.target.value.replace(/[^\d]/g, ''))}
       // The whole number is selected, so what is typed replaces it (review of #63).
-      onFocus={(e) => e.currentTarget.select()}
+      onFocus={(e) => {
+        const f = e.currentTarget
+        f.select()
+        // iOS Safari can drop a select() made in the focus handler; once more after the frame.
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => f.setSelectionRange?.(0, f.value.length))
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') { e.preventDefault(); commit() }

@@ -464,8 +464,8 @@ button:disabled { opacity: 0.35; cursor: default; }
    and leaves it zoomed (review of #63); the number before it as wide, so
    the row does not move. */
 @media (pointer: coarse) {
-  .workshop__value.ws__value-tap { min-width: 76px; }
-  .ws__value-input { width: 76px; font-size: 16px; }
+  .workshop__value.ws__value-tap { min-width: 64px; }
+  .ws__value-input { width: 64px; font-size: 16px; }
 }
 /* POINT SIZE, GLOW, RADIUS and GLOW STRENGTH (ui/GlowRows.tsx): always here,
    greyed but readable when they do not apply, so nothing below them moves. */
