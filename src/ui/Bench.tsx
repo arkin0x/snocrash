@@ -49,6 +49,7 @@ import { ShardLights } from '../scene/shardLight'
 import { nextSelection, useWorkshop, type Tool } from '../store/useWorkshop'
 import { Hold, noteGesture, tapSlop } from './deadZone'
 import { HandleDots, dotCapacity } from './handleDots'
+import { toolForKey } from './shell/Dock'
 import { EYE_LABEL_OPACITY, EYE_LABEL_PX, eyeLabel, eyeMark, eyeMarkShown } from './eyeMark'
 
 type P3 = [number, number, number]
@@ -706,11 +707,9 @@ function Keys(): null {
       // Escape is not here: Workshop owns it, so the palette sheet and the
       // panels close before the selection is let go (ONOSENDAI's order).
       if (e.code === 'KeyC') { w.selectConnected(); return }
-      if (e.code === 'Digit1') w.setTool('view')
-      if (e.code === 'Digit2') w.setTool('stamp')
-      if (e.code === 'Digit3') w.setTool('add')
-      if (e.code === 'Digit4') w.setTool('select')
-      if (e.code === 'Digit5') w.setTool('face')
+      // The dock's printed keys, in ONOSENDAI's numbering (shell/Dock.tsx DOCK).
+      const keyed = toolForKey(e.code)
+      if (keyed) w.setTool(keyed)
       // Q and E turn the selection a quarter turn while SELECT holds one; Q turns the stamp otherwise.
       if (e.code === 'KeyQ') { if ((w.tool === 'select' || w.tool === 'view') && (w.selection.length || w.partSel.length)) w.rotateSelected(-1); else w.turnStamp() }
       if (e.code === 'KeyE') { if ((w.tool === 'select' || w.tool === 'view') && (w.selection.length || w.partSel.length)) w.rotateSelected(1) }

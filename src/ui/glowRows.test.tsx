@@ -20,7 +20,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { newShard, type ShardModel } from 'sno-core/shards'
 import { GlowRows } from './GlowRows'
 import ROWS from './GlowRows.tsx?raw'
-import WORKSHOP from './Workshop.tsx?raw'
+import WORKSHOP from './sheets/ShardSheet.tsx?raw'
 
 const shard = (over: Partial<ShardModel>): ShardModel => ({ ...newShard('Forest'), vertices: [{ p: [0, 0, 0], c: [0.9, 0.9, 0.5] }], ...over })
 const html = (s: ShardModel): string => renderToStaticMarkup(<GlowRows shard={s} inHand={[0, 0.9, 1]} />)
@@ -94,7 +94,7 @@ describe('the glow rows', () => {
     expect((m.match(/type="range"/g) ?? []).length).toBe(3)
   })
 
-  it('stand right under OPACITY in MENU, and the setting is GLOW STRENGTH, never glow opacity', () => {
+  it('stand right under OPACITY in OBJECT, and the setting is GLOW STRENGTH, never glow opacity', () => {
     const opacity = WORKSHOP.indexOf('aria-label="Opacity"')
     const rows = WORKSHOP.indexOf('<GlowRows')
     const constrain = WORKSHOP.indexOf('CONSTRAIN MOVEMENT IN WALK MODE')

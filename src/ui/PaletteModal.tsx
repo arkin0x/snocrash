@@ -16,12 +16,12 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Check, Download, Plus, Trash2, Upload, X } from 'lucide-react'
+import { Check, Download, Plus, Trash2, Upload } from 'lucide-react'
 import { BUILT_IN, BUILT_IN_NAME, explainPasteProblem, hexAt, parsePaletteText, type Palette } from 'sno-core/snoPalette'
 import { rgbToHex } from 'sno-core/shards'
 import { paletteNevent, useNostr } from '../store/useNostr'
 import { useWorkshop, type NamedPalette } from '../store/useWorkshop'
+import { ModalClose } from './ModalClose'
 import { ConfirmModal } from './ConfirmModal'
 import { sheetEscape } from './escape'
 
@@ -222,12 +222,11 @@ export function PaletteModal({ onClose }: { onClose: () => void }): JSX.Element 
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Through a portal, for the reason ConfirmModal gives: this is rendered from
-  // inside .ws__corner, which has a z-index and a backdrop-filter and is
-  // therefore a stacking context, so a full-screen modal left in there paints
-  // under the chip row that follows it.
-  return createPortal(
-    <div className={`modal palettes${folding ? ' is-folding' : ''}`} ref={rootRef} role="dialog" aria-modal="true" aria-label="Palette">
+  // A sheet over the strip, never over the dock, the rail or the top bar
+  // (ONOSENDAI's palette, workshop redesign phase 1): the color in hand stays
+  // in sight under it, and folds the palette back into itself.
+  return (
+    <div className={`palettes ws__sheet ws__sheet--tall${folding ? ' is-folding' : ''}`} ref={rootRef} role="dialog" aria-label="Palette">
       <div className="palettes__head">
         <div>
           <h2 className="palettes__title">PALETTE</h2>
@@ -237,7 +236,7 @@ export function PaletteModal({ onClose }: { onClose: () => void }): JSX.Element 
               : `${activeName} · ${active.length} colors · a color on the wire is an index into this`}
           </p>
         </div>
-        <button className="chip ws__icon" onClick={fold} aria-label="Close"><X size={16} strokeWidth={2.25} /></button>
+        <ModalClose onClose={fold} label="Close the palette" title="Close the palette (Esc)" />
       </div>
 
       <div className="palettes__body">
@@ -426,8 +425,7 @@ export function PaletteModal({ onClose }: { onClose: () => void }): JSX.Element 
           onCancel={() => setForgetting(null)}
         />
       )}
-    </div>,
-    document.body,
+    </div>
   )
 }
 

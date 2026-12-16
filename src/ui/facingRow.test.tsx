@@ -10,7 +10,7 @@ import { newShard, type ShardModel } from 'sno-core/shards'
 import { FacingRow } from './FacingRow'
 import { useWorkshop } from '../store/useWorkshop'
 import ROW from './FacingRow.tsx?raw'
-import WORKSHOP from './Workshop.tsx?raw'
+import WORKSHOP from './sheets/AvatarSheet.tsx?raw'
 
 const shard = (extra?: Record<string, unknown>): ShardModel => ({ ...newShard('Avatar'), ...(extra ? { extra } : {}) })
 const html = (s: ShardModel): string => renderToStaticMarkup(<FacingRow shard={s} />)
@@ -61,7 +61,7 @@ describe('the FACING row', () => {
     expect(setFace.mock.calls).toEqual([['upright'], ['path']])
   })
 
-  it('stands right after the avatar eye switch in the workshop panel', () => {
+  it('stands right after the avatar eye switch in AVATAR', () => {
     const eye = WORKSHOP.indexOf('id="ws-eye"')
     const row = WORKSHOP.indexOf('<FacingRow shard={shard} />')
     expect(eye).toBeGreaterThan(-1)
