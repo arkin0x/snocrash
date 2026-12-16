@@ -1070,7 +1070,20 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       const list = get().shards.map((x) => (x === s ? { ...x, extent: next, updatedAt: Date.now() } : x))
       set({ shards: list, future: [] })
       save(list)
-    } else if (!edit((cur) => { const e = fit(cur); return e === cur.extent ? null : { ...cur, extent: e } })) return
+    } else {
+      // While an object's relay copy is on view, the size is worked out on
+      // the object it will change (target(): your stored one, if you have
+      // it), not on the copy: the two can differ in size and in the room
+      // their points need, and the copy's answer left a typed size or the
+      // last step dropped without a word (review of #63). Adopted first, so
+      // the edit below lands on that object.
+      if (get().viewing) {
+        const t = get().target()
+        if (!t || fit(t) === t.extent) return
+        if (!get().adopt()) return
+      }
+      if (!edit((cur) => { const e = fit(cur); return e === cur.extent ? null : { ...cur, extent: e } })) return
+    }
     const after = get().current()
     extentRun = after ? { shard: after, past: get().past.length, at: now } : null
     const e = after?.extent ?? GRID_HALF

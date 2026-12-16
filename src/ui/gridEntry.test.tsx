@@ -119,6 +119,49 @@ describe('GRID SIZE number entry', () => {
     await m.unmount()
   })
 
+  it('opening the field selects the number, so what is typed replaces it (review of #63)', async () => {
+    const m = await mount(<GridBody />)
+    call(byLabel(m, 'Type a grid size')!, 'onClick')
+    await settle()
+    let selected = false
+    call(byLabel(m, 'Grid size')!, 'onFocus', { currentTarget: { select: () => { selected = true } } })
+    expect(selected).toBe(true)
+    await m.unmount()
+  })
+
+  it('your own object with its relay copy on view: the typed size lands on yours, worked out on yours (review of #63)', async () => {
+    const mine: ShardModel = { ...newShard('Mine'), mode: 'points', extent: 12, vertices: [{ p: [1, 0, 0], c: [1, 1, 1] }] }
+    const copy: ShardModel = { ...mine, extent: 8 }
+    useWorkshop.setState({ shards: [mine], currentId: null, past: [], future: [], notice: null, viewing: { shard: copy, d: mine.id, own: true } })
+    const m = await mount(<GridBody />)
+    // The copy is already 8; yours is 12. Typing 8 used to be dropped as a no-op on the copy.
+    await typeIn(m, '8', 'Enter')
+    expect(w().viewing).toBeNull()
+    expect(w().shards.find((s) => s.id === mine.id)?.extent).toBe(8)
+    await m.unmount()
+  })
+
+  it('a size your object needs no more than is not refused for the copy\'s points (review of #63)', async () => {
+    const mine: ShardModel = { ...newShard('Mine'), mode: 'points', extent: 40, vertices: [{ p: [1, 0, 0], c: [1, 1, 1] }] }
+    const copy: ShardModel = { ...mine, vertices: [{ p: [30, 0, 0], c: [1, 1, 1] }] }
+    useWorkshop.setState({ shards: [mine], currentId: null, past: [], future: [], notice: null, viewing: { shard: copy, d: mine.id, own: true } })
+    const m = await mount(<GridBody />)
+    await typeIn(m, '10', 'Enter')
+    expect(w().shards.find((s) => s.id === mine.id)?.extent).toBe(10)
+    expect(w().notice).toBeNull()
+    await m.unmount()
+  })
+
+  it('a size that changes nothing adopts nothing', async () => {
+    const mine: ShardModel = { ...newShard('Mine'), mode: 'points', extent: 12, vertices: [{ p: [1, 0, 0], c: [1, 1, 1] }] }
+    useWorkshop.setState({ shards: [mine], currentId: null, past: [], future: [], notice: null, viewing: { shard: { ...mine, extent: 8 }, d: mine.id, own: true } })
+    const m = await mount(<GridBody />)
+    await typeIn(m, '12', 'Enter')
+    expect(w().viewing).not.toBeNull()
+    expect(w().past).toEqual([])
+    await m.unmount()
+  })
+
   it('parseExtent: nothing typed is no answer; digits only', () => {
     expect(parseExtent('', 4)).toBeNull()
     expect(parseExtent('1.5', 4)).toBeNull()
