@@ -1284,7 +1284,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       for (const q of [...placed, ...objects]) for (const n of q.at) reach = Math.max(reach, Math.ceil(Math.abs(n) / TICKS_PER_UNIT))
       const extent = whole ? Math.min(MAX_EXTENT, Math.max(s.extent, reach)) : s.extent
       if (placed.some((q) => !validPoint(q.at, extent)) || objects.some((q) => !validPoint(q.at, extent))) {
-        set({ notice: 'Those would land off the grid. Move the level, or grow the grid.' })
+        set({ notice: 'Those would land off the grid.' })
         return null
       }
       return { whole, empty, unit, k, placed, objects, extent }
@@ -1294,7 +1294,6 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
     const { empty, unit, k, placed, objects, extent } = got.r
     const base = s.vertices.length
     const firstPart = s.parts?.length ?? 0
-    const many = clip.points.length + clip.parts.length > 1
     // What it puts down is a group of its own (ONOSENDAI, owner 2026-11-23):
     // named after the shard or the group it was copied from, the file it was
     // imported from, or "Paste 1", "Paste 2". In the same edit, so one UNDO
@@ -1331,7 +1330,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       if (as && empty && clip.faces.length === 0) return { ...next, mode: 'points' }
       // The first faces switch the shard to SOLID, as a stamp's or FILL's do.
       return { ...next, mode: solidIfFirstFaces(m, next).mode }
-    })(), groupName), as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, selected: move ${many ? 'them' : 'it'} into place. New group: ${groupName}.`, null, { ownGroups: true })
+    })(), groupName), as?.notice ?? `${countLabel(clip)} pasted ${where === 'floor' ? 'on the working plane' : 'where they were taken from'}${k ? ', kept at true size' : ''}, held. New group: ${groupName}.`, null, { ownGroups: true })
     // The selection is set here rather than through setSelection, which
     // widens to every vertex sharing a point: pasted exactly, the copy sits
     // on its original and widening would take both, so the nudges could
@@ -1532,7 +1531,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
 
     placeObject: (at, self) => {
       const { stampObject, stampFacing } = get()
-      if (!stampObject) { set({ notice: 'Choose an object to stamp first: tap the slot under OBJECT.' }); return }
+      if (!stampObject) { set({ notice: 'No object is chosen to stamp.' }); return }
       const got = onLive((s) => {
         if (!validPoint(at, s.extent)) return null
         // snocrash knows its own key: an object placing itself is a loop every reader draws as a placeholder (§1.10).
@@ -1541,7 +1540,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         return addPart(s, stampObject.ref, { at: [...at] as P3, turn: [0, (90 * stampFacing) % 360, 0], step: 0 }).shard
       })
       if (!got) return
-      edit(() => got.r, `"${stampObject.name}" placed. It is one object: SELECT it to move, turn or copy it.`)
+      edit(() => got.r, `"${stampObject.name}" placed, as one object.`)
       set({ selection: [], partSel: [], selectedFace: null, facePick: [] })
     },
 
@@ -2050,7 +2049,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
       const got = onLive((s) => {
         const tris = triangulate(facePick.map((i) => ticksOf(s.vertices[i])))
         notAFace = !tris
-        if (!tris) { set({ notice: 'Those corners do not make a face. Pick them in order around its edge.' }); return null }
+        if (!tris) { set({ notice: 'Those corners do not make a face.' }); return null }
         const have = new Set(s.faces.map((f) => faceKey(s, f)))
         const faces = tris
           .map((t) => [facePick[t[0]], facePick[t[1]], facePick[t[2]]] as [number, number, number])
@@ -2075,7 +2074,7 @@ export const useWorkshop = create<WorkshopState>((set, get) => {
         const firstAt = new Map<string, number>()
         for (const i of selection) { const v = s.vertices[i]; if (v && !firstAt.has(pointKey(ticksOf(v)))) firstAt.set(pointKey(ticksOf(v)), i) }
         const idx = [...firstAt.values()]
-        if (idx.length < 3) { set({ notice: 'Select three or more points to fill.' }); return null }
+        if (idx.length < 3) { set({ notice: 'FILL needs three or more points.' }); return null }
         const faces = facesFor(idx.map((i) => ticksOf(s.vertices[i])))
         if (!faces) { set({ notice: 'Those points do not make a face: they lie on one line.' }); return null }
         const have = new Set(s.faces.map((f) => faceKey(s, f)))

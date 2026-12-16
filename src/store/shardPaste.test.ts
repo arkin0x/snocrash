@@ -71,6 +71,9 @@ describe('shard COPY into the bench clipboard', () => {
     // Selected, exactly as a pasted selection is, ready for the nudges.
     expect(w().selection).toEqual(src.vertices.map((_, k) => 1 + k))
     expect(w().partSel).toEqual([0, 1, 2])
+    // What happened, plainly: no instruction text (owner's taste, the GROUPS toasts in #65).
+    expect(w().notice).toMatch(/pasted where they were taken from, held\. New group: /)
+    expect(w().notice).not.toMatch(/into place/)
 
     // One step.
     w().undo()

@@ -29,7 +29,7 @@ export function copyShard(s: ShardModel, say: Say): void {
   const clip = navigator.clipboard
   if (!clip) return
   void clip.writeText(JSON.stringify(toPayload(s))).then(
-    () => say(`Copied "${s.name}" to the clipboard. PASTE it here or anywhere.`),
+    () => say(`Copied "${s.name}" to the clipboard.`),
     () => say(`Copied "${s.name}" for PASTE here. The system clipboard refused it.`),
   )
 }
