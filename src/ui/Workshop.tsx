@@ -25,7 +25,7 @@
  * wide screen, never over the dock, the rail or the top bar.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readCredit } from 'sno-core/feed'
 import { importFitFor } from 'sno-core/meshToShard'
 import { BUILT_IN } from 'sno-core/snoPalette'
@@ -38,6 +38,7 @@ import { routeImport, useShardImport } from '../store/useShardImport'
 import { useWorkshop } from '../store/useWorkshop'
 import { AnimEditor } from './AnimEditor'
 import { Bench } from './Bench'
+import { useBenchView } from './benchAxes'
 import { Feed } from './Feed'
 import { Guard } from './Guard'
 import { LoginModal } from './LoginModal'
@@ -163,6 +164,44 @@ function useOpenAddress(address: string | null): void {
   }), [])
 }
 
+/**
+ * Measures what the fixed places and an open sheet cover of the bench, from
+ * the top and from the bottom (or, for a sheet standing as a column at the
+ * right, from the right), and hands it to the bench to frame the object in
+ * what is left (benchAxes BenchInsets, Bench Framer). Measured again whenever
+ * any of them changes size, the window does, or a sheet comes or goes.
+ * ONOSENDAI's useBenchInsets, without its tutorial card and SET EYE.
+ */
+function useBenchInsets(root: React.RefObject<HTMLDivElement>, sheet: SheetKind | null, picker: boolean, open: boolean, making: boolean): void {
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!open || !making || !el || typeof ResizeObserver === 'undefined') return
+    const measure = (): void => {
+      const box = el.getBoundingClientRect()
+      const top = el.querySelector('.ws__topbar')?.getBoundingClientRect().bottom ?? box.top
+      const strip = el.querySelector('.ws__strip')?.getBoundingClientRect().top ?? box.bottom
+      // A sheet is a sheet over the bottom, or (landscape phone, desktop) a
+      // column at the right, which covers the side and not the bottom: told
+      // apart by where the CSS fixes it.
+      const sheetEl = el.querySelector('.ws__sheet')
+      const sheetBox = sheetEl?.getBoundingClientRect()
+      const side = !!sheetEl && getComputedStyle(sheetEl).position === 'fixed'
+      const edge = (!side && sheetBox ? sheetBox.top : undefined) ?? strip
+      const right = side && sheetBox ? Math.max(0, Math.round(box.right - sheetBox.left)) : 0
+      const insets = { top: Math.max(0, Math.round(top - box.top)), bottom: Math.max(0, Math.round(box.bottom - edge)), rest: Math.max(0, Math.round(box.bottom - strip)), right }
+      const now = useBenchView.getState().insets
+      if (now.top !== insets.top || now.bottom !== insets.bottom || now.rest !== insets.rest || now.right !== insets.right) useBenchView.setState({ insets })
+    }
+    const ro = new ResizeObserver(measure)
+    for (const sel of ['.ws__topbar', '.ws__bottom', '.ws__sheet']) { const n = el.querySelector(sel); if (n) ro.observe(n) }
+    window.addEventListener('resize', measure)
+    measure()
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
+  }, [root, sheet, picker, open, making])
+  // Shut, or on the feed, the bench frames nothing: the next opening starts from the middle.
+  useEffect(() => { if (!open || !making) useBenchView.setState({ insets: { top: 0, bottom: 0, rest: 0, right: 0 } }) }, [open, making])
+}
+
 export function Workshop(): JSX.Element | null {
   const open = useWorkshop((s) => s.open)
   const shard = useWorkshop((s) => s.current())
@@ -183,6 +222,9 @@ export function Workshop(): JSX.Element | null {
   const openedAddress = route.view === 'make' ? route.address : null
   const setView = (v: 'make' | 'feed'): void => go(v === 'feed' ? { view: 'feed' } : { view: 'make', address: null })
   useOpenAddress(openedAddress)
+  // The bench frames the object clear of the bars and an open sheet.
+  const root = useRef<HTMLDivElement>(null)
+  useBenchInsets(root, sheet, pickerOpen, open, view === 'make')
   // Choosing an object for OBJECT lasts only while the feed is open for it:
   // back on the bench by any road, a later tap on a tile opens it again.
   useEffect(() => { if (view === 'make' && useWorkshop.getState().picking) useWorkshop.getState().setPicking(false) }, [view])
@@ -355,6 +397,7 @@ export function Workshop(): JSX.Element | null {
 
   return (
     <div
+      ref={root}
       className="workshop"
       role="dialog"
       aria-label="Object workshop"

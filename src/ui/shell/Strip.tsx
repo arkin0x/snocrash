@@ -6,14 +6,14 @@
  * redesign phases 1 and 2), ported 2026-12-15.
  *
  * What this app does not have yet, the strip leaves out rather than greys:
- * LOOK's FIT (the bench's port), STAMP's SNAP and COPY (OBJECT here places a
+ * STAMP's SNAP and COPY (OBJECT here places a
  * published object by reference, chosen from the feed), SELECT's POINTS,
  * FACES and OBJECTS chip and BOX (a drag in SELECT always draws a box here),
  * and PAINT.
  */
 
 import { useEffect, useState } from 'react'
-import { ArrowBigUp, Box, ChevronDown, CircleHelp, Cylinder, Ellipsis, House, Pyramid, RotateCw, Star, Torus, Triangle, TriangleRight, Undo2, WandSparkles, Waypoints, X, type LucideIcon } from 'lucide-react'
+import { ArrowBigUp, Box, ChevronDown, CircleHelp, Cylinder, Ellipsis, House, Pyramid, RotateCw, Scan, Star, Torus, Triangle, TriangleRight, Undo2, WandSparkles, Waypoints, X, type LucideIcon } from 'lucide-react'
 import { FACED, FACING_LABEL, MAX_SIZE, MIN_SIZE, STAMPS, STAMP_HELP, type StampKind } from 'sno-core/stamps'
 import { noCallout, useRepeatable } from '../../hooks/useRepeatable'
 import { useRoute } from '../../lib/route'
@@ -99,11 +99,17 @@ function StampOptions({ tiles, setTiles }: { tiles: boolean; setTiles: (on: bool
   )
 }
 
+/** LOOK's options: the view sent HOME, or the whole object FIT in it (as the view ball's menu has them). */
 function LookOptions(): JSX.Element {
   return (
-    <button className="ws__stripbtn ws__stripbtn--tall" onClick={() => requestView({ kind: 'home' })} title="The view the bench opens on" {...noCallout}>
-      <House size={16} strokeWidth={2.25} aria-hidden /><span>HOME</span>
-    </button>
+    <>
+      <button className="ws__stripbtn ws__stripbtn--tall" onClick={() => requestView({ kind: 'home' })} title="The view the bench opens on" {...noCallout}>
+        <House size={16} strokeWidth={2.25} aria-hidden /><span>HOME</span>
+      </button>
+      <button className="ws__stripbtn ws__stripbtn--tall" onClick={() => requestView({ kind: 'fit' })} title="The whole object in view, from where you look" {...noCallout}>
+        <Scan size={16} strokeWidth={2.25} aria-hidden /><span>FIT</span>
+      </button>
+    </>
   )
 }
 

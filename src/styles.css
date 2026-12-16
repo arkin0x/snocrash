@@ -2428,7 +2428,7 @@ button:disabled { opacity: 0.35; cursor: default; }
   backdrop-filter: blur(8px);
 }
 /* One column while HOME is the only view here (FIT, TOP, FRONT and SIDE come with the bench port). */
-.ws__viewmenu-views { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.ws__viewmenu-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .ws__viewmenu-btn {
   min-height: 44px;
   padding: 0 6px;
