@@ -34,6 +34,7 @@ import {
 } from 'three'
 import { easeOutCubic, hash01, scrambleOffset, seedOf, SHARD_DECODE_MS } from '../lib/decode'
 import { MAX_UNIT, expandFaceColors, flatten, type Part, type Ref, type ShardModel } from 'sno-core/shards'
+import { linearColors } from './shardColors'
 import { partMatrix, placedBounds, refKey, type Placed } from 'sno-core/parts'
 import { animOf, type Motion } from 'sno-core/anim'
 import { AnimGroups } from './animMotion'
@@ -153,7 +154,9 @@ const FAINT_OPACITY = 0.3
  * with no faces, its own points inside the walls.
  */
 export function shardGeometry(shard: ShardModel, clip?: Box): { positions: Float32Array; colors: Float32Array; index: number[]; faces: number[][]; drawn: number[] } {
-  const f = flatten(shard)
+  // The model's colors are sRGB and three reads a vertex color as linear (shardColors.ts).
+  const flat = flatten(shard)
+  const f = { ...flat, colors: linearColors(flat.colors) }
   if (!clip || boxContains(clip, f.positions)) return { ...f, faces: shard.faces as number[][], drawn: shard.faces.map((_, i) => i) }
   if (shard.faces.length === 0) {
     const pts = clipPoints(f.positions, f.colors, clip)
